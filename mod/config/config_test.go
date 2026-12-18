@@ -332,3 +332,34 @@ func TestInsightsDefaultsOffAndValidation(t *testing.T) {
 		t.Fatal("Clone shares InsightsSections")
 	}
 }
+
+func TestSaveKeepsConnectionSettingsEditedByHand(t *testing.T) {
+	inTempDir(t)
+	_ = (&PluginConfig{}).LoadConfig()
+	var started PluginConfig
+	if err := started.LoadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	// The user edits the connection by hand while the plugin keeps running with its old values.
+	edited := started.Clone()
+	edited.APIKey, edited.AgentUrl, edited.InsightsURL = "hand-edited-key", "http://crowdsec.example.com:8080", "http://crowdsec.example.com:6060/metrics"
+	if err := os.WriteFile("config.yaml", edited.Render(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A save from the UI changes an ordinary setting only.
+	ui := started.Clone()
+	ui.LogLevelString = "info"
+	if err := ui.Save(); err != nil {
+		t.Fatal(err)
+	}
+	var back PluginConfig
+	if err := back.LoadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if back.APIKey != "hand-edited-key" || back.AgentUrl != "http://crowdsec.example.com:8080" || back.InsightsURL != "http://crowdsec.example.com:6060/metrics" {
+		t.Fatalf("the hand-edited connection was overwritten: %+v", back)
+	}
+	if back.LogLevelString != "info" {
+		t.Fatalf("the UI change was not saved: %q", back.LogLevelString)
+	}
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.2 (Plus line)
+
+* The connection settings (Local API address and key, TLS files, metrics address) are no longer editable in the UI: they are written by hand in `config.yaml` (restart the plugin after changing them). The Configuration panel shows what the plugin is using, read-only. Every other setting stays editable in the UI.
+* A save from the UI now takes the connection settings from `config.yaml` as it is at that moment, so a value edited by hand can never be overwritten by the older ones the plugin started with.
+* The onboarding message points to `config.yaml`.
+
 ## v1.4.1 (Plus line)
 
 * UI: the result of "Save and apply" now appears right under the button (it used to show only at the top of the long page, out of sight), says "Not saved: <reason>" on failure, and the button is disabled while it saves.

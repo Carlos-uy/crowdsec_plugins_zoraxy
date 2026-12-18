@@ -94,12 +94,12 @@
 
   <section class="panel">
   <h2>Configuration</h2>
-  <p class="hint">Saved to <code>config.yaml</code> and applied immediately; the connection to CrowdSec restarts only if its settings change.</p>
+  <h3>Connection to CrowdSec</h3>
+  <p class="hint">The connection settings (Local API address and key, TLS, metrics address) are written by hand in <code>config.yaml</code>, in the plugin folder, and are not editable here. Restart the plugin after changing them. What the plugin is using now:</p>
+  <dl class="kv" id="conn-table"></dl>
+  <h3 style="margin-top:1.4em">Settings</h3>
+  <p class="hint">Saved to <code>config.yaml</code> and applied immediately.</p>
   <form class="ui form" id="cfg-form" autocomplete="off">
-    <div class="two fields">
-      <div class="field"><label>CrowdSec LAPI URL</label><input id="f-agent_url" placeholder="http://crowdsec:8080"></div>
-      <div class="field"><label>API key <span id="key-note" class="hint"></span></label><input id="f-api_key" type="password" placeholder="leave empty to keep the current key"></div>
-    </div>
     <div class="three fields">
       <div class="field"><label>Update interval</label><input id="f-stream_update_frequency" placeholder="10s"></div>
       <div class="field"><label>Log level</label>
@@ -123,13 +123,10 @@
     <details id="ins-cfg">
       <summary>CrowdSec insights (data read from CrowdSec's own metrics)</summary>
       <p class="hint" style="margin-top:.7em">Shows CrowdSec's real numbers in a panel above. The plugin reads CrowdSec's Prometheus endpoint
-        (the <code>prometheus</code> section of CrowdSec's <code>config.yaml</code>) once every interval, only while this is on. Nothing is requested when it is off.
+        (the address is <code>insights_metrics_url</code> in this plugin's <code>config.yaml</code>) once every interval, only while this is on. Nothing is requested when it is off.
         The metrics level must be <code>full</code> (the default) for decisions and alerts.</p>
       <div class="field"><div class="ui checkbox"><input type="checkbox" id="f-insights_enabled"><label>Show CrowdSec insights</label></div></div>
-      <div class="two fields">
-        <div class="field"><label>Metrics address</label><input id="f-insights_metrics_url" placeholder="http://127.0.0.1:6060/metrics"></div>
-        <div class="field"><label>Read every</label><input id="f-insights_refresh" placeholder="30s"></div>
-      </div>
+      <div class="field"><label>Read every</label><input id="f-insights_refresh" placeholder="30s"></div>
       <div class="field"><label>What to show</label>
         <div class="ins-sections">
           <div class="ui checkbox"><input type="checkbox" data-sec="decisions"><label>Active decisions (origin, action, scenario)</label></div>
@@ -140,15 +137,6 @@
           <div class="ui checkbox"><input type="checkbox" data-sec="info"><label>CrowdSec info</label></div>
         </div>
       </div>
-    </details>
-    <details>
-      <summary>TLS towards the Local API</summary>
-      <div class="three fields" style="margin-top:.7em">
-        <div class="field"><label>CA certificate file</label><input id="f-lapi_ca_cert_path"></div>
-        <div class="field"><label>Client certificate file</label><input id="f-lapi_cert_path"></div>
-        <div class="field"><label>Client key file</label><input id="f-lapi_key_path"></div>
-      </div>
-      <div class="field"><div class="ui checkbox"><input type="checkbox" id="f-lapi_insecure_skip_verify"><label>Skip certificate verification (not recommended)</label></div></div>
     </details>
     <br>
     <button type="submit" class="ui primary button" id="cfg-save">Save and apply</button>
@@ -235,22 +223,16 @@ function bars(list, other) {
 
 let formLoaded = false;
 function fillForm(c) {
-  for (const k of ['agent_url','stream_update_frequency','log_level','block_mode','ip_source','block_page_file','lapi_ca_cert_path','lapi_cert_path','lapi_key_path'])
+  for (const k of ['stream_update_frequency','log_level','block_mode','ip_source','block_page_file'])
     $('f-' + k).value = c[k] || '';
-  for (const k of ['is_proxied_behind_cloudflare','allow_private_ips','lapi_insecure_skip_verify'])
+  for (const k of ['is_proxied_behind_cloudflare','allow_private_ips'])
     $('f-' + k).checked = !!c[k];
   $('f-trusted_proxies').value = (c.trusted_proxies || []).join('\n');
   $('f-origins').value = (c.origins || []).join('\n');
   $('f-insights_enabled').checked = !!c.insights_enabled;
-  $('f-insights_metrics_url').value = c.insights_metrics_url || '';
   $('f-insights_refresh').value = c.insights_refresh || '';
   const chosen = c.insights_sections || [];
   document.querySelectorAll('[data-sec]').forEach(i => { i.checked = !chosen.length || chosen.indexOf(i.dataset.sec) >= 0; });
-  $('f-api_key').value = '';
-  $('key-note').textContent = c.api_key_from_env
-    ? '(taken from the ' + c.api_key_env_name + ' environment variable)'
-    : (c.api_key_set ? '(set)' : '(not set)');
-  $('f-api_key').disabled = !!c.api_key_from_env;
 }
 
 const dur = sec => {
@@ -313,12 +295,21 @@ function renderInsights(s) {
   body.innerHTML = h;
 }
 
+function renderConn(c) {
+  const key = c.api_key_from_env ? 'set (from the ' + c.api_key_env_name + ' environment variable)' : (c.api_key_set ? 'set' : 'not set');
+  const tls = [c.lapi_ca_cert_path && 'CA file', c.lapi_cert_path && 'client certificate', c.lapi_insecure_skip_verify && 'verification skipped'].filter(Boolean);
+  $('conn-table').innerHTML = [
+    ['Local API address', c.agent_url || '-'], ['API key', key],
+    ['TLS', tls.length ? tls.join(', ') : 'default'], ['Metrics address', c.insights_metrics_url || '-'],
+  ].map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('');
+}
+
 function render(s) {
   $('version').textContent = s.version;
   let banner = '';
   if (s.onboarding) {
-    banner += '<div class="ui warning message"><b>Setup needed.</b> Nothing is blocked yet. Fill in: ' +
-      esc((s.missingFields || []).join(', ')) + ' in the Configuration section below.</div>';
+    banner += '<div class="ui warning message"><b>Setup needed.</b> Nothing is blocked yet. Set ' +
+      esc((s.missingFields || []).join(', ')) + ' in <code>config.yaml</code> (plugin folder) and restart the plugin.</div>';
   } else if (s.error) {
     banner += '<div class="ui negative message"><b>Problem:</b> ' + esc(s.error) + '</div>';
   } else if (s.stale) {
@@ -381,8 +372,8 @@ function render(s) {
 
   renderInsights(s);
   $('bp-info').textContent = s.blockPage ? 'In use: ' + s.blockPage.source + (s.blockPage.path ? ' – ' + s.blockPage.path : '') : '';
+  renderConn(s.config);
   if (!formLoaded) { fillForm(s.config); formLoaded = true; }
-  else { $('key-note').textContent = s.config.api_key_from_env ? '(taken from the ' + s.config.api_key_env_name + ' environment variable)' : (s.config.api_key_set ? '(set)' : '(not set)'); }
 }
 
 async function refresh() {
@@ -430,17 +421,14 @@ $('cfg-form').onsubmit = async e => {
   if ($('f-insights_enabled').checked && !picked.length) { formFlash('Pick at least one insights section, or switch insights off.', false); return; }
   const secs = picked.length === boxes.length ? [] : picked; // empty = all
   const body = {
-    agent_url: $('f-agent_url').value, stream_update_frequency: $('f-stream_update_frequency').value,
+    stream_update_frequency: $('f-stream_update_frequency').value,
     log_level: $('f-log_level').value, block_mode: $('f-block_mode').value, ip_source: $('f-ip_source').value,
     block_page_file: $('f-block_page_file').value, trusted_proxies: lines($('f-trusted_proxies').value),
     origins: lines($('f-origins').value), is_proxied_behind_cloudflare: $('f-is_proxied_behind_cloudflare').checked,
-    allow_private_ips: $('f-allow_private_ips').checked, lapi_ca_cert_path: $('f-lapi_ca_cert_path').value,
-    lapi_cert_path: $('f-lapi_cert_path').value, lapi_key_path: $('f-lapi_key_path').value,
-    lapi_insecure_skip_verify: $('f-lapi_insecure_skip_verify').checked,
-    insights_enabled: $('f-insights_enabled').checked, insights_metrics_url: $('f-insights_metrics_url').value,
+    allow_private_ips: $('f-allow_private_ips').checked,
+    insights_enabled: $('f-insights_enabled').checked,
     insights_refresh: $('f-insights_refresh').value, insights_sections: secs,
   };
-  if (!$('f-api_key').disabled && $('f-api_key').value.trim()) body.api_key = $('f-api_key').value;
   $('cfg-save').disabled = true;
   try {
     const r = await api('config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

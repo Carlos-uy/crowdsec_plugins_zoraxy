@@ -333,7 +333,29 @@ func WriteFile(path string, data []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// Save validates the configuration and writes it to config.yaml.
+// keepConnectionFromFile copies the connection settings (Local API address, key and TLS, metrics
+// address) from config.yaml into c. They are edited by hand in that file and the UI cannot
+// change them, so a save from the UI must never put the values the plugin started with over
+// what was written there since. If the file cannot be read, c is left as it is.
+func (c *PluginConfig) keepConnectionFromFile() {
+	data, err := os.ReadFile(info.CONFIGURATION_FILE)
+	if err != nil {
+		return
+	}
+	var f PluginConfig
+	if yaml.Unmarshal(data, &f) != nil {
+		return
+	}
+	c.APIKey, c.AgentUrl = f.APIKey, f.AgentUrl
+	c.LAPICAPath, c.LAPICertPath, c.LAPIKeyPath = f.LAPICAPath, f.LAPICertPath, f.LAPIKeyPath
+	c.LAPIInsecureSkipVerify = f.LAPIInsecureSkipVerify
+	if v := strings.TrimSpace(f.InsightsURL); v != "" {
+		c.InsightsURL = v
+	}
+}
+
+// Save validates the configuration and writes it to config.yaml. The connection settings are
+// taken from the file as it is now (see keepConnectionFromFile), not from memory.
 func (p *PluginConfig) Save() error {
 	if err := p.PostProcess(); err != nil {
 		return err
@@ -341,7 +363,12 @@ func (p *PluginConfig) Save() error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	return WriteFile(info.CONFIGURATION_FILE, p.Render())
+	out := p.Clone()
+	out.keepConnectionFromFile()
+	if err := out.PostProcess(); err != nil {
+		return err
+	}
+	return WriteFile(info.CONFIGURATION_FILE, out.Render())
 }
 
 func (p *PluginConfig) LoadConfig() error {
