@@ -153,46 +153,31 @@ func TestFetchErrorsAndSuccess(t *testing.T) {
 	}
 }
 
-func TestRunFollowsSettings(t *testing.T) {
+func TestRunFetchesOnlyWhenEnabled(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		_, _ = w.Write([]byte(sample))
 	}))
 	defer srv.Close()
-	c := New()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	cur := Settings{Enabled: false, URL: srv.URL, Refresh: time.Hour}
-	var mu = make(chan struct{}, 1)
-	mu <- struct{}{}
-	get := func() Settings { <-mu; s := cur; mu <- struct{}{}; return s }
-	go c.Run(ctx, get)
+
+	off := New()
+	go off.Run(ctx, func() Settings { return Settings{Enabled: false, URL: srv.URL, Refresh: time.Hour} })
 	time.Sleep(100 * time.Millisecond)
-	if hits.Load() != 0 || c.Snapshot().Enabled {
+	if hits.Load() != 0 || off.Snapshot().Enabled {
 		t.Fatal("disabled collector must not fetch")
 	}
-	<-mu
-	cur.Enabled = true
-	mu <- struct{}{}
-	c.Poke()
+
+	on := New()
+	go on.Run(ctx, func() Settings { return Settings{Enabled: true, URL: srv.URL, Refresh: time.Hour} })
 	deadline := time.Now().Add(2 * time.Second)
-	for !c.Snapshot().Enabled && time.Now().Before(deadline) {
+	for !on.Snapshot().Enabled && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !c.Snapshot().Enabled || c.Snapshot().Decisions == nil {
-		t.Fatalf("enabled collector should have data: %+v", c.Snapshot())
-	}
-	<-mu
-	cur.Enabled = false
-	mu <- struct{}{}
-	c.Poke()
-	deadline = time.Now().Add(2 * time.Second)
-	for c.Snapshot().Enabled && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-	}
-	if c.Snapshot().Enabled || c.Snapshot().Decisions != nil {
-		t.Fatal("switching off must drop the old reading")
+	if !on.Snapshot().Enabled || on.Snapshot().Decisions == nil || hits.Load() == 0 {
+		t.Fatalf("enabled collector should have data: %+v", on.Snapshot())
 	}
 }
 

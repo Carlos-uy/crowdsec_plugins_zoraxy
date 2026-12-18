@@ -94,54 +94,9 @@
 
   <section class="panel">
   <h2>Configuration</h2>
-  <h3>Connection to CrowdSec</h3>
-  <p class="hint">The connection settings (Local API address and key, TLS, metrics address) are written by hand in <code>config.yaml</code>, in the plugin folder, and are not editable here. Restart the plugin after changing them. What the plugin is using now:</p>
-  <dl class="kv" id="conn-table"></dl>
-  <h3 style="margin-top:1.4em">Settings</h3>
-  <p class="hint">Saved to <code>config.yaml</code> and applied immediately.</p>
-  <form class="ui form" id="cfg-form" autocomplete="off">
-    <div class="three fields">
-      <div class="field"><label>Update interval</label><input id="f-stream_update_frequency" placeholder="10s"></div>
-      <div class="field"><label>Log level</label>
-        <select id="f-log_level"><option>trace</option><option>debug</option><option>info</option><option>warning</option><option>error</option></select></div>
-      <div class="field"><label>Block mode</label>
-        <select id="f-block_mode"><option value="capture">capture (block page)</option><option value="deny">deny (Zoraxy answers 403, needs 3.3.6+)</option></select></div>
-    </div>
-    <div class="two fields">
-      <div class="field"><label>Client IP source</label>
-        <select id="f-ip_source"><option value="auto">auto (recommended)</option><option value="zoraxy">zoraxy (only the address Zoraxy resolved)</option><option value="headers">headers (trusted proxies only)</option></select></div>
-      <div class="field"><label>Trusted proxies (one IP/CIDR per line)</label><textarea id="f-trusted_proxies" rows="3" placeholder="10.0.0.0/8"></textarea></div>
-    </div>
-    <div class="two fields">
-      <div class="field"><label>Origins to enforce (one per line, empty = all)</label><textarea id="f-origins" rows="2" placeholder="crowdsec&#10;cscli"></textarea></div>
-      <div class="field"><label>Block page file (.html in the plugin folder; empty = block.html or built-in)</label><input id="f-block_page_file" placeholder="block.html"></div>
-    </div>
-    <div class="inline fields">
-      <div class="field"><div class="ui checkbox"><input type="checkbox" id="f-is_proxied_behind_cloudflare"><label>Behind Cloudflare</label></div></div>
-      <div class="field"><div class="ui checkbox"><input type="checkbox" id="f-allow_private_ips"><label>Never block private networks</label></div></div>
-    </div>
-    <details id="ins-cfg">
-      <summary>CrowdSec insights (data read from CrowdSec's own metrics)</summary>
-      <p class="hint" style="margin-top:.7em">Shows CrowdSec's real numbers in a panel above. The plugin reads CrowdSec's Prometheus endpoint
-        (the address is <code>insights_metrics_url</code> in this plugin's <code>config.yaml</code>) once every interval, only while this is on. Nothing is requested when it is off.
-        The metrics level must be <code>full</code> (the default) for decisions and alerts.</p>
-      <div class="field"><div class="ui checkbox"><input type="checkbox" id="f-insights_enabled"><label>Show CrowdSec insights</label></div></div>
-      <div class="field"><label>Read every</label><input id="f-insights_refresh" placeholder="30s"></div>
-      <div class="field"><label>What to show</label>
-        <div class="ins-sections">
-          <div class="ui checkbox"><input type="checkbox" data-sec="decisions"><label>Active decisions (origin, action, scenario)</label></div>
-          <div class="ui checkbox"><input type="checkbox" data-sec="alerts"><label>Alerts</label></div>
-          <div class="ui checkbox"><input type="checkbox" data-sec="scenarios"><label>Scenarios that triggered</label></div>
-          <div class="ui checkbox"><input type="checkbox" data-sec="lapi"><label>Local API (bouncers and machines)</label></div>
-          <div class="ui checkbox"><input type="checkbox" data-sec="capi"><label>Central API (community blocklist)</label></div>
-          <div class="ui checkbox"><input type="checkbox" data-sec="info"><label>CrowdSec info</label></div>
-        </div>
-      </div>
-    </details>
-    <br>
-    <button type="submit" class="ui primary button" id="cfg-save">Save and apply</button>
-    <div id="cfg-msg" class="ui small message" style="display:none;margin-top:1em" role="status"></div>
-  </form>
+  <p class="hint">Everything is written by hand in <code>config.yaml</code>, in the plugin folder, and this card only shows what the plugin is using now.
+    The comments in that file explain every setting. <b>Restart the plugin after changing it</b> (disable and enable it in Zoraxy).</p>
+  <div id="cfg-view"></div>
   </section>
 
   <section class="panel">
@@ -167,17 +122,6 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const fmt = n => Number(n || 0).toLocaleString();
 let msgTimer;
 
-// formFlash shows the result next to the Save button: the page is long and the top message is out of sight.
-let formMsgTimer;
-function formFlash(text, ok) {
-  const m = $('cfg-msg');
-  m.className = 'ui small message ' + (ok ? 'positive' : 'negative');
-  m.textContent = text; m.style.display = '';
-  clearTimeout(formMsgTimer);
-  if (ok) formMsgTimer = setTimeout(() => { m.style.display = 'none'; }, 8000);
-  m.scrollIntoView({ block: 'nearest' });
-}
-
 function flash(text, ok) {
   const m = $('msg');
   m.className = 'ui small message ' + (ok === false ? 'negative' : ok ? 'positive' : '');
@@ -197,7 +141,6 @@ async function api(path, opts) {
   return body;
 }
 
-const lines = v => v.split('\n').map(s => s.trim()).filter(Boolean);
 const ago = t => {
   if (!t || t.startsWith('0001')) return 'never';
   const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
@@ -219,20 +162,6 @@ function bars(list, other) {
   return list.map(x => '<div class="bar"><div class="bar-top"><span class="bar-name" title="' + esc(x.name) + '">' + esc(x.name) +
     '</span><span class="bar-n">' + fmt(x.count) + '</span></div><div class="bar-track"><div class="bar-fill" style="width:' +
     Math.max(2, Math.round(100 * x.count / max)) + '%"></div></div></div>').join('');
-}
-
-let formLoaded = false;
-function fillForm(c) {
-  for (const k of ['stream_update_frequency','log_level','block_mode','ip_source','block_page_file'])
-    $('f-' + k).value = c[k] || '';
-  for (const k of ['is_proxied_behind_cloudflare','allow_private_ips'])
-    $('f-' + k).checked = !!c[k];
-  $('f-trusted_proxies').value = (c.trusted_proxies || []).join('\n');
-  $('f-origins').value = (c.origins || []).join('\n');
-  $('f-insights_enabled').checked = !!c.insights_enabled;
-  $('f-insights_refresh').value = c.insights_refresh || '';
-  const chosen = c.insights_sections || [];
-  document.querySelectorAll('[data-sec]').forEach(i => { i.checked = !chosen.length || chosen.indexOf(i.dataset.sec) >= 0; });
 }
 
 const dur = sec => {
@@ -295,13 +224,36 @@ function renderInsights(s) {
   body.innerHTML = h;
 }
 
-function renderConn(c) {
+// renderConfig shows every setting of config.yaml, read-only, under the name it has in that file.
+function renderConfig(s) {
+  const c = s.config || {};
+  const yn = v => v ? 'yes' : 'no';
+  const list = (v, empty) => (v && v.length) ? v.join(', ') : empty;
   const key = c.api_key_from_env ? 'set (from the ' + c.api_key_env_name + ' environment variable)' : (c.api_key_set ? 'set' : 'not set');
-  const tls = [c.lapi_ca_cert_path && 'CA file', c.lapi_cert_path && 'client certificate', c.lapi_insecure_skip_verify && 'verification skipped'].filter(Boolean);
-  $('conn-table').innerHTML = [
-    ['Local API address', c.agent_url || '-'], ['API key', key],
-    ['TLS', tls.length ? tls.join(', ') : 'default'], ['Metrics address', c.insights_metrics_url || '-'],
-  ].map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('');
+  const mode = c.block_mode + (s.blockMode && s.blockMode !== c.block_mode ? ' (in use: ' + s.blockMode + ')' : '');
+  const groups = [
+    ['Connection to CrowdSec', [
+      ['agent_url', c.agent_url || '-'], ['api_key', key],
+      ['lapi_ca_cert_path', c.lapi_ca_cert_path || '-'], ['lapi_cert_path', c.lapi_cert_path || '-'],
+      ['lapi_key_path', c.lapi_key_path || '-'], ['lapi_insecure_skip_verify', yn(c.lapi_insecure_skip_verify)],
+      ['insights_metrics_url', c.insights_metrics_url || '-'],
+    ]],
+    ['Blocking', [
+      ['stream_update_frequency', c.stream_update_frequency || '-'], ['block_mode', mode],
+      ['origins', list(c.origins, 'all origins')], ['allow_private_ips', yn(c.allow_private_ips) + ' (never block private networks)'],
+      ['block_page_file', c.block_page_file || 'block.html or built-in'], ['log_level', c.log_level || '-'],
+    ]],
+    ['Client address', [
+      ['ip_source', c.ip_source || '-'], ['is_proxied_behind_cloudflare', yn(c.is_proxied_behind_cloudflare)],
+      ['trusted_proxies', list(c.trusted_proxies, 'none')],
+    ]],
+    ['CrowdSec insights', [
+      ['insights_enabled', yn(c.insights_enabled)], ['insights_refresh', c.insights_refresh || '-'],
+      ['insights_sections', list(c.insights_sections, 'all sections')],
+    ]],
+  ];
+  $('cfg-view').innerHTML = groups.map((g, i) => '<h3' + (i ? ' style="margin-top:1.4em"' : '') + '>' + esc(g[0]) + '</h3><dl class="kv keys">' +
+    g[1].map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>').join('');
 }
 
 function render(s) {
@@ -372,8 +324,7 @@ function render(s) {
 
   renderInsights(s);
   $('bp-info').textContent = s.blockPage ? 'In use: ' + s.blockPage.source + (s.blockPage.path ? ' – ' + s.blockPage.path : '') : '';
-  renderConn(s.config);
-  if (!formLoaded) { fillForm(s.config); formLoaded = true; }
+  renderConfig(s);
 }
 
 async function refresh() {
@@ -412,29 +363,6 @@ $('allow-table').onclick = async e => {
   const b = e.target.closest('button[data-rm]'); if (!b) return;
   try { await api('allow-remove?ip=' + encodeURIComponent(b.dataset.rm), { method: 'POST' }); refresh(); }
   catch (err) { flash(err.message, false); }
-};
-
-$('cfg-form').onsubmit = async e => {
-  e.preventDefault();
-  const boxes = Array.from(document.querySelectorAll('[data-sec]'));
-  const picked = boxes.filter(i => i.checked).map(i => i.dataset.sec);
-  if ($('f-insights_enabled').checked && !picked.length) { formFlash('Pick at least one insights section, or switch insights off.', false); return; }
-  const secs = picked.length === boxes.length ? [] : picked; // empty = all
-  const body = {
-    stream_update_frequency: $('f-stream_update_frequency').value,
-    log_level: $('f-log_level').value, block_mode: $('f-block_mode').value, ip_source: $('f-ip_source').value,
-    block_page_file: $('f-block_page_file').value, trusted_proxies: lines($('f-trusted_proxies').value),
-    origins: lines($('f-origins').value), is_proxied_behind_cloudflare: $('f-is_proxied_behind_cloudflare').checked,
-    allow_private_ips: $('f-allow_private_ips').checked,
-    insights_enabled: $('f-insights_enabled').checked,
-    insights_refresh: $('f-insights_refresh').value, insights_sections: secs,
-  };
-  $('cfg-save').disabled = true;
-  try {
-    const r = await api('config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    fillForm(r.config); formFlash('Configuration saved to config.yaml and applied', true); refresh();
-  } catch (err) { formFlash('Not saved: ' + err.message, false); }
-  finally { $('cfg-save').disabled = false; }
 };
 
 async function showPage(def) {

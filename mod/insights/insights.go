@@ -152,7 +152,6 @@ type Snapshot struct {
 type Collector struct {
 	snap   atomic.Pointer[Snapshot]
 	client *http.Client
-	wake   chan struct{}
 	now    func() time.Time
 }
 
@@ -165,8 +164,7 @@ func New() *Collector {
 			// hijacked address bounce the request somewhere else.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
-		wake: make(chan struct{}, 1),
-		now:  time.Now,
+		now: time.Now,
 	}
 	c.snap.Store(&Snapshot{})
 	return c
@@ -175,19 +173,11 @@ func New() *Collector {
 // Snapshot returns the latest reading (never nil).
 func (c *Collector) Snapshot() *Snapshot { return c.snap.Load() }
 
-// Poke asks the loop to re-read the settings and fetch again right away.
-func (c *Collector) Poke() {
-	select {
-	case c.wake <- struct{}{}:
-	default:
-	}
-}
-
 // Run polls until ctx ends. get returns the current settings, so changes apply without a restart.
 func (c *Collector) Run(ctx context.Context, get func() Settings) {
 	for {
 		s := get()
-		wait := time.Minute // idle: only a Poke wakes it sooner
+		wait := time.Minute // idle: look again in a minute
 		if s.Enabled {
 			c.snap.Store(c.Fetch(ctx, s))
 			wait = s.Refresh
@@ -202,8 +192,6 @@ func (c *Collector) Run(ctx context.Context, get func() Settings) {
 		case <-ctx.Done():
 			t.Stop()
 			return
-		case <-c.wake:
-			t.Stop()
 		case <-t.C:
 		}
 	}

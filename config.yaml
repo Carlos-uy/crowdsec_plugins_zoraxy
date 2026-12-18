@@ -1,4 +1,7 @@
 # Crowdsec Bouncer Configuration
+#
+# Edit this file by hand and restart the plugin (disable and enable it in Zoraxy).
+# The plugin UI only shows these values; it never writes this file.
 
 # CrowdSec bouncer key: sudo cscli bouncers add zoraxy-crowdsec-bouncer-plus
 # Alternatively set the CROWDSEC_BOUNCER_API_KEY environment variable (it takes precedence).

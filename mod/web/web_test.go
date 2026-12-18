@@ -14,7 +14,9 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func newServer(t *testing.T) (*Server, http.Handler) {
+func newServer(t *testing.T) (*Server, http.Handler) { return newServerWith(t, nil) }
+
+func newServerWith(t *testing.T, mut func(*config.PluginConfig)) (*Server, http.Handler) {
 	t.Helper()
 	dir := t.TempDir()
 	wd, _ := os.Getwd()
@@ -23,6 +25,9 @@ func newServer(t *testing.T) (*Server, http.Handler) {
 		t.Fatal(err)
 	}
 	cfg := &config.PluginConfig{AgentUrl: "http://127.0.0.1:1"}
+	if mut != nil {
+		mut(cfg)
+	}
 	if err := cfg.PostProcess(); err != nil {
 		t.Fatal(err)
 	}
@@ -64,12 +69,7 @@ func TestStateChangingEndpointsArePOSTOnly(t *testing.T) {
 }
 
 func TestStatusNeverContainsTheAPIKey(t *testing.T) {
-	s, h := newServer(t)
-	cfg := s.Manager.Config().Clone()
-	cfg.APIKey = "super-secret-key-123" // connection settings come from config.yaml, not from the API
-	if err := s.Manager.Apply(cfg); err != nil {
-		t.Fatal(err)
-	}
+	_, h := newServerWith(t, func(c *config.PluginConfig) { c.APIKey = "super-secret-key-123" })
 	for _, p := range []string{"/api/status", "/api/config"} {
 		out := do(h, http.MethodGet, p, "").Body.String()
 		if strings.Contains(out, "super-secret") {
@@ -81,78 +81,45 @@ func TestStatusNeverContainsTheAPIKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !st.Config.APIKeySet || st.Onboarding {
-		t.Errorf("status after setting the key: %+v", st.Status)
-	}
-	if s.Manager.Config().APIKey != "super-secret-key-123" {
-		t.Error("key not stored")
-	}
-	if fi, err := os.Stat("config.yaml"); err != nil || fi.Mode().Perm()&0o077 != 0 {
-		t.Errorf("config.yaml: %v %v", fi, err)
+		t.Errorf("a configured key must show as set: %+v", st.Status)
 	}
 }
 
-func TestConfigValidationAndKeepKey(t *testing.T) {
+// The configuration is written by hand in config.yaml: the API has no way to change it.
+func TestConfigurationCannotBeChangedThroughTheAPI(t *testing.T) {
 	s, h := newServer(t)
-	cfg := s.Manager.Config().Clone()
-	cfg.APIKey = "k1"
-	if err := s.Manager.Apply(cfg); err != nil {
-		t.Fatal(err)
-	}
-	if rec := do(h, http.MethodPost, "/api/config", `{"unknown_field":1}`); rec.Code != http.StatusBadRequest {
-		t.Errorf("unknown field accepted: %d", rec.Code)
-	}
-	if rec := do(h, http.MethodPost, "/api/config", `{"ip_source":"bogus"}`); rec.Code != http.StatusBadRequest {
-		t.Errorf("invalid ip_source accepted: %d", rec.Code)
-	}
-	if got := s.Manager.Config().IPSource; got == "bogus" {
-		t.Error("an invalid config was applied")
-	}
-	if rec := do(h, http.MethodPost, "/api/config", `{"log_level":"info"}`); rec.Code != 200 {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-	if s.Manager.Config().APIKey != "k1" {
-		t.Error("a save from the UI must keep the current key")
-	}
-}
-
-// The connection settings are edited by hand in config.yaml: the API refuses them, so memory
-// and file can never diverge.
-func TestConnectionSettingsAreNotAcceptedByTheAPI(t *testing.T) {
-	s, h := newServer(t)
-	before := s.Manager.Config().AgentUrl
-	for _, body := range []string{
-		`{"agent_url":"http://127.0.0.1:2"}`, `{"api_key":"other"}`, `{"lapi_ca_cert_path":"/x.pem"}`,
-		`{"lapi_cert_path":"/x.pem"}`, `{"lapi_key_path":"/x.key"}`, `{"lapi_insecure_skip_verify":true}`,
-		`{"insights_metrics_url":"http://127.0.0.1:2/metrics"}`,
-	} {
-		if rec := do(h, http.MethodPost, "/api/config", body); rec.Code != http.StatusBadRequest {
-			t.Errorf("%s accepted: %d", body, rec.Code)
+	before := *s.Manager.Config()
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		for _, body := range []string{`{}`, `{"block_mode":"deny"}`, `{"agent_url":"http://127.0.0.1:2"}`, `{"api_key":"other"}`, `{"insights_enabled":true}`} {
+			if rec := do(h, method, "/api/config", body); rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("%s /api/config %s = %d, want 405", method, body, rec.Code)
+			}
 		}
 	}
-	if c := s.Manager.Config(); c.AgentUrl != before || c.APIKey == "other" || c.LAPIInsecureSkipVerify {
-		t.Errorf("a connection setting was applied: %+v", c)
+	if after := s.Manager.Config(); after.BlockMode != before.BlockMode || after.AgentUrl != before.AgentUrl || after.InsightsEnabled {
+		t.Errorf("the configuration changed: %+v", after)
+	}
+	if _, err := os.Stat("config.yaml"); err == nil {
+		t.Error("the API wrote config.yaml")
 	}
 }
 
 // A request that did not come through Zoraxy (no X-Zoraxy-Csrf header) must not change anything.
 func TestStateChangesNeedTheZoraxyCSRFHeader(t *testing.T) {
 	s, h := newServer(t)
-	raw := func(target, body string) int {
-		req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+	raw := func(target string) int {
+		req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(""))
 		req.Header.Set("Origin", "https://evil.example")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	for _, c := range []struct{ target, body string }{
-		{"/api/allow-add?ip=203.0.113.9", ""}, {"/api/allow-remove?ip=203.0.113.9", ""},
-		{"/api/config", `{"block_mode":"deny"}`},
-	} {
-		if code := raw(c.target, c.body); code != http.StatusForbidden {
-			t.Errorf("%s without the header = %d, want 403", c.target, code)
+	for _, target := range []string{"/api/allow-add?ip=203.0.113.9", "/api/allow-remove?ip=203.0.113.9"} {
+		if code := raw(target); code != http.StatusForbidden {
+			t.Errorf("%s without the header = %d, want 403", target, code)
 		}
 	}
-	if len(s.Manager.Allow.Entries()) != 0 || s.Manager.Config().BlockMode == "deny" {
+	if len(s.Manager.Allow.Entries()) != 0 {
 		t.Error("a request without the header changed the state")
 	}
 	if rec := do(h, http.MethodPost, "/api/allow-add?ip=203.0.113.9", ""); rec.Code != 200 {
@@ -220,8 +187,8 @@ func TestBlockPageEndpoint(t *testing.T) {
 
 func ptr(s string) *string { return &s }
 
-func TestInsightsSettingsAndStatus(t *testing.T) {
-	s, h := newServer(t)
+func TestInsightsStartOffAndTheViewShowsTheFile(t *testing.T) {
+	_, h := newServer(t)
 	var st StatusResponse
 	rec := do(h, http.MethodGet, "/api/status", "")
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
@@ -230,19 +197,16 @@ func TestInsightsSettingsAndStatus(t *testing.T) {
 	if st.Config.InsightsEnabled || st.Insights == nil || st.Insights.Enabled {
 		t.Fatalf("insights must start off: %+v", st.Config)
 	}
-	for _, body := range []string{`{"insights_refresh":"1s"}`, `{"insights_sections":["nope"]}`} {
-		if rec := do(h, http.MethodPost, "/api/config", body); rec.Code != http.StatusBadRequest {
-			t.Errorf("%s accepted: %d", body, rec.Code)
-		}
+	_, h2 := newServerWith(t, func(c *config.PluginConfig) {
+		c.InsightsEnabled, c.InsightsSections, c.InsightsRefresh = true, []string{"alerts"}, "10s"
+		c.BlockMode, c.Origins = config.BlockModeDeny, []string{"crowdsec"}
+	})
+	var st2 StatusResponse
+	if err := json.Unmarshal(do(h2, http.MethodGet, "/api/status", "").Body.Bytes(), &st2); err != nil {
+		t.Fatal(err)
 	}
-	if rec := do(h, http.MethodPost, "/api/config", `{"insights_enabled":true,"insights_sections":["alerts"],"insights_refresh":"10s"}`); rec.Code != 200 {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-	c := s.Manager.Config()
-	if !c.InsightsEnabled || len(c.InsightsSections) != 1 || c.InsightsRefresh != "10s" {
-		t.Fatalf("not applied: %+v", c)
-	}
-	if v := viewOf(c); !v.InsightsEnabled || v.InsightsSections[0] != "alerts" {
-		t.Fatalf("view: %+v", v)
+	c := st2.Config
+	if !c.InsightsEnabled || len(c.InsightsSections) != 1 || c.InsightsRefresh != "10s" || c.BlockMode != config.BlockModeDeny || len(c.Origins) != 1 {
+		t.Fatalf("the view does not show the configuration: %+v", c)
 	}
 }

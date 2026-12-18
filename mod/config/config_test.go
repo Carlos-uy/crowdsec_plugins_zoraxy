@@ -139,6 +139,18 @@ func TestNewConfigFileIsPrivateAndRoundTrips(t *testing.T) {
 	}
 }
 
+// writeForTest writes cfg to config.yaml the way a person would edit it: the plugin itself only
+// reads that file, it never writes it (apart from creating the default one).
+func writeForTest(p *PluginConfig) error {
+	if err := p.PostProcess(); err != nil {
+		return err
+	}
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	return WriteFile("config.yaml", p.Render())
+}
+
 func TestSaveAndReload(t *testing.T) {
 	inTempDir(t)
 	off := false
@@ -148,7 +160,7 @@ func TestSaveAndReload(t *testing.T) {
 		TrustedProxies: []string{"192.168.1.0/24", "10.0.0.2"}, AllowPrivateIPs: &off,
 		BlockMode: BlockModeDeny, BlockPageFile: "mine.html", Origins: []string{"crowdsec", "cscli"},
 	}
-	if err := cfg.Save(); err != nil {
+	if err := writeForTest(cfg); err != nil {
 		t.Fatal(err)
 	}
 	if st, _ := os.Stat("config.yaml"); st.Mode().Perm() != 0o600 {
@@ -162,9 +174,6 @@ func TestSaveAndReload(t *testing.T) {
 		got.BlockMode != BlockModeDeny || got.BlockPageFile != "mine.html" || got.PrivateAllowed() ||
 		len(got.TrustedProxies) != 2 || len(got.Origins) != 2 || !got.IsProxiedBehindCloudflare || got.LogLevelString != "info" {
 		t.Errorf("round trip lost data: %+v", got)
-	}
-	if got.LAPIChanged(cfg) {
-		t.Error("an identical configuration reported a LAPI change")
 	}
 	c := got.Clone()
 	c.Origins[0] = "changed"
@@ -204,7 +213,7 @@ func TestEnvironmentAPIKey(t *testing.T) {
 	}
 	other := cfg.Clone()
 	other.APIKey = "different-file-key"
-	if cfg.LAPIChanged(other) {
+	if other.EffectiveAPIKey() != "from-env" {
 		t.Error("with the variable set, the key in the file does not matter")
 	}
 }
@@ -249,29 +258,8 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-func TestLAPIChanged(t *testing.T) {
-	base := &PluginConfig{APIKey: "k", AgentUrl: "http://a", StreamUpdateFrequency: "10s"}
-	for name, mutate := range map[string]func(*PluginConfig){
-		"key": func(c *PluginConfig) { c.APIKey = "k2" }, "url": func(c *PluginConfig) { c.AgentUrl = "http://b" },
-		"freq": func(c *PluginConfig) { c.StreamUpdateFrequency = "20s" }, "origins": func(c *PluginConfig) { c.Origins = []string{"cscli"} },
-		"tls": func(c *PluginConfig) { c.LAPIInsecureSkipVerify = true },
-	} {
-		c := base.Clone()
-		mutate(c)
-		if !base.LAPIChanged(c) {
-			t.Errorf("%s: change not detected", name)
-		}
-	}
-	// Settings that do not need a new connection must not trigger one.
-	c := base.Clone()
-	c.IPSource, c.BlockMode, c.BlockPageFile = "zoraxy", "deny", "x.html"
-	if base.LAPIChanged(c) {
-		t.Error("a non-LAPI change was reported as a LAPI change")
-	}
-}
-
 // After creating the file the plugin keeps running with the defaults (it is not an error to
-// start without a key: the UI finishes the setup).
+// start without a key: the person finishes the setup in config.yaml).
 func TestFirstRunKeepsDefaultsInMemory(t *testing.T) {
 	inTempDir(t)
 	cfg := &PluginConfig{}
@@ -314,7 +302,7 @@ func TestInsightsDefaultsOffAndValidation(t *testing.T) {
 	}
 	ok := cfg.Clone()
 	ok.InsightsEnabled, ok.InsightsSections = true, []string{"alerts", "capi"}
-	if err := ok.Save(); err != nil {
+	if err := writeForTest(ok); err != nil {
 		t.Fatal(err)
 	}
 	var back PluginConfig
@@ -330,36 +318,5 @@ func TestInsightsDefaultsOffAndValidation(t *testing.T) {
 	c2.InsightsSections[0] = "info"
 	if back.InsightsSections[0] == "info" {
 		t.Fatal("Clone shares InsightsSections")
-	}
-}
-
-func TestSaveKeepsConnectionSettingsEditedByHand(t *testing.T) {
-	inTempDir(t)
-	_ = (&PluginConfig{}).LoadConfig()
-	var started PluginConfig
-	if err := started.LoadConfig(); err != nil {
-		t.Fatal(err)
-	}
-	// The user edits the connection by hand while the plugin keeps running with its old values.
-	edited := started.Clone()
-	edited.APIKey, edited.AgentUrl, edited.InsightsURL = "hand-edited-key", "http://crowdsec.example.com:8080", "http://crowdsec.example.com:6060/metrics"
-	if err := os.WriteFile("config.yaml", edited.Render(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// A save from the UI changes an ordinary setting only.
-	ui := started.Clone()
-	ui.LogLevelString = "info"
-	if err := ui.Save(); err != nil {
-		t.Fatal(err)
-	}
-	var back PluginConfig
-	if err := back.LoadConfig(); err != nil {
-		t.Fatal(err)
-	}
-	if back.APIKey != "hand-edited-key" || back.AgentUrl != "http://crowdsec.example.com:8080" || back.InsightsURL != "http://crowdsec.example.com:6060/metrics" {
-		t.Fatalf("the hand-edited connection was overwritten: %+v", back)
-	}
-	if back.LogLevelString != "info" {
-		t.Fatalf("the UI change was not saved: %q", back.LogLevelString)
 	}
 }

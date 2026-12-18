@@ -135,7 +135,6 @@ func (m *Manager) probeLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-		case <-m.probeNow:
 		}
 	}
 }

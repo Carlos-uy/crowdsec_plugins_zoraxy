@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/blockpage"
@@ -25,15 +23,15 @@ import (
 //go:embed www/*
 var content embed.FS
 
-const maxBody = 64 << 10
-
-// Server serves the plugin UI and its JSON API. Everything that changes state is POST-only.
+// Server serves the plugin UI and its JSON API. Everything that changes state is POST-only; the
+// configuration itself cannot be changed through it.
 type Server struct {
 	Logger  *logrus.Logger
 	Manager *bouncer.Manager
 }
 
-// ConfigView is the configuration as the UI sees it. The API key is never returned.
+// ConfigView is the configuration as the UI shows it, read-only: it is written by hand in
+// config.yaml. The API key is never returned.
 type ConfigView struct {
 	AgentURL               string   `json:"agent_url"`
 	APIKeySet              bool     `json:"api_key_set"`
@@ -58,24 +56,6 @@ type ConfigView struct {
 	InsightsSections       []string `json:"insights_sections"`
 }
 
-// ConfigUpdate is what the UI sends. A missing field stays unchanged. The connection settings
-// (agent_url, api_key, lapi_*, insights_metrics_url) are deliberately absent: they are edited by
-// hand in config.yaml, and a request that carries them is rejected as an unknown field.
-type ConfigUpdate struct {
-	StreamUpdateFrequency *string   `json:"stream_update_frequency"`
-	LogLevel              *string   `json:"log_level"`
-	IsProxiedBehindCF     *bool     `json:"is_proxied_behind_cloudflare"`
-	IPSource              *string   `json:"ip_source"`
-	TrustedProxies        *[]string `json:"trusted_proxies"`
-	AllowPrivateIPs       *bool     `json:"allow_private_ips"`
-	BlockMode             *string   `json:"block_mode"`
-	BlockPageFile         *string   `json:"block_page_file"`
-	Origins               *[]string `json:"origins"`
-	InsightsEnabled       *bool     `json:"insights_enabled"`
-	InsightsRefresh       *string   `json:"insights_refresh"`
-	InsightsSections      *[]string `json:"insights_sections"`
-}
-
 func viewOf(c *config.PluginConfig) ConfigView {
 	return ConfigView{
 		AgentURL: c.AgentUrl, APIKeySet: c.EffectiveAPIKey() != "" && c.EffectiveAPIKey() != config.PlaceholderAPIKey,
@@ -96,42 +76,6 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
-}
-
-// Apply returns a copy of base with the update merged in.
-func (u ConfigUpdate) Apply(base *config.PluginConfig) *config.PluginConfig {
-	c := base.Clone()
-	set := func(dst *string, src *string) {
-		if src != nil {
-			*dst = strings.TrimSpace(*src)
-		}
-	}
-	set(&c.StreamUpdateFrequency, u.StreamUpdateFrequency)
-	set(&c.LogLevelString, u.LogLevel)
-	if u.IsProxiedBehindCF != nil {
-		c.IsProxiedBehindCloudflare = *u.IsProxiedBehindCF
-	}
-	set(&c.IPSource, u.IPSource)
-	if u.TrustedProxies != nil {
-		c.TrustedProxies = *u.TrustedProxies
-	}
-	if u.AllowPrivateIPs != nil {
-		v := *u.AllowPrivateIPs
-		c.AllowPrivateIPs = &v
-	}
-	set(&c.BlockMode, u.BlockMode)
-	set(&c.BlockPageFile, u.BlockPageFile)
-	if u.Origins != nil {
-		c.Origins = *u.Origins
-	}
-	if u.InsightsEnabled != nil {
-		c.InsightsEnabled = *u.InsightsEnabled
-	}
-	set(&c.InsightsRefresh, u.InsightsRefresh)
-	if u.InsightsSections != nil {
-		c.InsightsSections = *u.InsightsSections
-	}
-	return c
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -247,25 +191,6 @@ func (s *Server) handleConfigGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, viewOf(s.Manager.Config()))
 }
 
-func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
-	var u ConfigUpdate
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&u); err != nil {
-		s.Logger.Warnf("configuration from the UI not saved: invalid JSON: %v", err)
-		writeErr(w, http.StatusBadRequest, fmt.Errorf("invalid JSON: %w", err))
-		return
-	}
-	next := u.Apply(s.Manager.Config())
-	if err := s.Manager.Apply(next); err != nil {
-		s.Logger.Warnf("configuration from the UI not saved: %v", err)
-		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	s.Logger.Info("configuration updated from the UI")
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": viewOf(s.Manager.Config()), "status": s.Manager.Status()})
-}
-
 func (s *Server) handleAllowAdd(w http.ResponseWriter, r *http.Request) {
 	entry, err := s.Manager.Allow.Add(r.URL.Query().Get("ip"))
 	if err != nil {
@@ -313,13 +238,7 @@ func (s *Server) Handler(mux *http.ServeMux) {
 	p := info.UI_PATH + "api/"
 	mux.HandleFunc(p+"status", get(s.handleStatus))
 	mux.HandleFunc(p+"version", get(s.handleVersion))
-	mux.HandleFunc(p+"config", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			post(s.handleConfigPost)(w, r)
-			return
-		}
-		get(s.handleConfigGet)(w, r)
-	})
+	mux.HandleFunc(p+"config", get(s.handleConfigGet))
 	mux.HandleFunc(p+"allow-add", post(s.handleAllowAdd))
 	mux.HandleFunc(p+"allow-remove", post(s.handleAllowRemove))
 	mux.HandleFunc(p+"check-ip", get(s.handleCheck))

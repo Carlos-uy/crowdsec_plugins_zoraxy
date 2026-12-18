@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5.0 (Plus line)
+
+* **The whole configuration is written by hand in `config.yaml`; the UI no longer writes it.** The Configuration card shows every setting the plugin is using, read-only and under the name it has in the file. Change the file and restart the plugin (disable and enable it in Zoraxy).
+* `POST /api/config` is gone (answers 405); `GET /api/config` and `/api/status` still report the configuration. The key is never returned.
+* Removed the code that existed only to save from the UI (`Manager.Apply`, `PluginConfig.Save`, the live re-connection and the "poke" of the insights reader).
+* The allowlist is still managed from the UI: it is stored in `allowlist.json`, not in `config.yaml`.
+
 ## v1.4.4 (Plus line)
 
 * **Security hardening:** every request that changes something (`POST /api/config`, `allow-add`, `allow-remove`) must carry the `X-Zoraxy-Csrf` header that Zoraxy adds when it proxies the plugin UI; otherwise it is answered with 403 and nothing changes. A web page on another site can no longer drive the plugin API.

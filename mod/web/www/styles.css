@@ -31,6 +31,7 @@ code { overflow-wrap: anywhere; }
 .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .7em 1.4em; margin: 0; }
 .kv > div { min-width: 0; }
 .kv dt { opacity: .65; font-size: .8em; text-transform: uppercase; letter-spacing: .05em; }
+.kv.keys dt { text-transform: none; letter-spacing: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .kv dd { margin: .1em 0 0; font-weight: 600; overflow-wrap: anywhere; }
 
 .table-wrap, .scroll-box { border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
@@ -84,6 +85,5 @@ details summary { cursor: pointer; margin: .4em 0; opacity: .85; }
 .btn-row .ui.button { margin: 0; }
 #app .ui.action.input .button { margin: 0; }
 
-.ins-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .5em 1.2em; margin-top: .4em; }
 #insights-panel .cards { margin-bottom: 1em; }
 .plus-tag { font-size: .5em; vertical-align: middle; padding: .15em .6em; border-radius: 999px; border: 1px solid #f59e0b; color: #f59e0b; letter-spacing: .06em; text-transform: uppercase; }

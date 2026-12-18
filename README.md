@@ -26,7 +26,7 @@ CrowdSec integration for the [Zoraxy](https://zoraxy.aroz.org/) reverse proxy: e
 - **Active decisions** broken down by origin (CAPI, cscli, lists…) and by scenario, and how many are single addresses, ranges or IPv6.
 - Recent blocks (IP, host, scenario, origin), top blocked IPs, per-host counters; all of it **persists across restarts**.
 - **Check an IP**: shows whether an address is banned, allowlisted or private, and why.
-- Settings editor (block mode, client IP source, origins, block page, insights…) applied **without restarting** the plugin. The connection to CrowdSec (Local API address and key, TLS, metrics address) is written by hand in `config.yaml`; the UI shows it read-only. The API key can live in an environment variable instead of the file.
+- **Configuration card**: shows every setting the plugin is using, read-only. Everything is written by hand in `config.yaml` (the comments in that file explain each setting) and applies after a plugin restart. The API key can live in an environment variable instead of the file.
 - **Custom block page** with `{{IP}}`, `{{HOST}}`, `{{SCENARIO}}`, `{{TIME}}` and a live preview.
 - Modern, theme-aware design (light and dark) that adapts to phones: tables slide sideways instead of squeezing the text.
 
@@ -94,7 +94,7 @@ On first start, the plugin creates a `config.yaml` file if one does not already 
 
 ![Onboarding state in the plugin UI](assets/onboarding.png)
 
-To finish onboarding, edit `config.yaml` in the plugin folder, set `agent_url` and `api_key`, and restart the plugin. The connection settings cannot be changed from the UI (it shows them read-only); saving other settings from the UI never overwrites them.
+To finish onboarding, edit `config.yaml` in the plugin folder, set `agent_url` and `api_key`, and restart the plugin. The UI never writes that file: it only shows what the plugin is using.
 
 > Zoraxy only updates a plugin installed from a store when the binary is named exactly like the plugin's folder
 > (`zoraxycrowdsecbouncerplus`). If you installed it by hand under another name, rename it before using *Update*.
@@ -161,7 +161,7 @@ You'll also need to do some setup with crowdsec, see <https://github.com/tobychu
 
 ## Configuration
 
-The settings live in `config.yaml` next to the plugin (created with mode `0600` because it holds the API key). **Connection settings** (`api_key`, `agent_url`, `lapi_*`, `insights_metrics_url`) are edited by hand in that file and need a plugin restart; everything else can also be edited in the plugin UI and applies immediately. The release also ships a commented sample `config.yaml`.
+The settings live in `config.yaml` next to the plugin (created with mode `0600` because it holds the API key). **All settings are edited by hand in that file and need a plugin restart** (disable and enable the plugin in Zoraxy); the plugin UI shows them read-only and never writes the file. The release also ships a commented sample `config.yaml`.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -193,7 +193,7 @@ The settings live in `config.yaml` next to the plugin (created with mode `0600` 
 
 The plugin can show data that comes straight from CrowdSec instead of numbers it counts itself. It reads CrowdSec's Prometheus endpoint, which CrowdSec exposes on `http://127.0.0.1:6060/metrics` by default (the `prometheus` section of CrowdSec's `config.yaml`; its `level` must be `full`, the default, for decisions and alerts).
 
-It is **off by default**; nothing is requested until you turn it on in the UI (Settings > CrowdSec insights) or in `config.yaml`. The metrics address is a connection setting, so it is written in `config.yaml`:
+It is **off by default**; nothing is requested until you turn it on in `config.yaml` and restart the plugin:
 
 ```yaml
 insights_enabled: true

@@ -1,13 +1,12 @@
 // Package bouncer owns everything that changes while the plugin runs: the configuration, the
 // client-address resolver, the CrowdSec connection and the decision cache. The request handlers
-// read it without locks (atomic pointers); the web UI can change the configuration and the
-// connection to CrowdSec is restarted when needed, without restarting the plugin.
+// read it without locks (atomic pointers). The configuration is read from config.yaml at start-up
+// and never changes while the plugin runs: it is edited by hand and the plugin is restarted.
 package bouncer
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/netip"
 	"path/filepath"
 	"strings"
@@ -58,7 +57,6 @@ type Manager struct {
 	cache    atomic.Pointer[decisions.Cache]
 	state    atomic.Pointer[state]
 	diag     atomic.Pointer[Diagnosis]
-	probeNow chan struct{} // asks the probe loop to run again (after a configuration change)
 
 	mu      sync.Mutex // serialises Apply and the connection restarts
 	ctx     context.Context
@@ -74,7 +72,7 @@ type state struct {
 
 // New builds the Manager. Nothing is started until Start.
 func New(o Options) (*Manager, error) {
-	m := &Manager{logger: o.Logger, dataDir: o.DataDir, zoraxy: o.ZoraxyVersion, started: time.Now(), probeNow: make(chan struct{}, 1)}
+	m := &Manager{logger: o.Logger, dataDir: o.DataDir, zoraxy: o.ZoraxyVersion, started: time.Now()}
 	logf := func(format string, args ...any) { o.Logger.Infof(format, args...) }
 
 	m.Stats = stats.Open(filepath.Join(o.DataDir, "stats.json"), logf)
@@ -161,37 +159,6 @@ func (m *Manager) Start(ctx context.Context) {
 	if m.state.Load().Error == "" {
 		m.connectLocked(m.Config())
 	}
-}
-
-// Apply validates and saves a new configuration and applies it right away. The connection to
-// CrowdSec is only restarted when a setting that concerns it changed.
-func (m *Manager) Apply(next *config.PluginConfig) error {
-	next = next.Clone()
-	if err := next.PostProcess(); err != nil {
-		return err
-	}
-	if err := next.Validate(); err != nil {
-		return err
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := next.Save(); err != nil {
-		return fmt.Errorf("saving config.yaml: %w", err)
-	}
-	prev := m.Config()
-	m.install(next)
-	m.Insights.Poke()
-	select {
-	case m.probeNow <- struct{}{}:
-	default:
-	}
-	if m.ctx == nil {
-		return nil // not started yet
-	}
-	if m.state.Load().Error != "" || prev.LAPIChanged(next) || !m.state.Load().Running {
-		m.connectLocked(next)
-	}
-	return nil
 }
 
 // connectLocked (re)starts the connection to CrowdSec. m.mu must be held.

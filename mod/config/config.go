@@ -233,14 +233,6 @@ func (p *PluginConfig) InsightsSettings() insights.Settings {
 	return insights.Settings{Enabled: p.InsightsEnabled, URL: p.InsightsURL, Refresh: d, Sections: p.InsightsSections}
 }
 
-// LAPIChanged reports whether the settings that need a new connection to CrowdSec differ.
-func (p *PluginConfig) LAPIChanged(o *PluginConfig) bool {
-	return p.EffectiveAPIKey() != o.EffectiveAPIKey() || p.AgentUrl != o.AgentUrl ||
-		p.StreamUpdateFrequency != o.StreamUpdateFrequency || !slices.Equal(p.Origins, o.Origins) ||
-		p.LAPICAPath != o.LAPICAPath || p.LAPICertPath != o.LAPICertPath || p.LAPIKeyPath != o.LAPIKeyPath ||
-		p.LAPIInsecureSkipVerify != o.LAPIInsecureSkipVerify
-}
-
 func yamlLine(key string, value any) string {
 	out, err := yaml.Marshal(map[string]any{key: value})
 	if err != nil {
@@ -262,7 +254,7 @@ func (p *PluginConfig) Render() []byte {
 		b.WriteString("\n")
 	}
 
-	b.WriteString("# Crowdsec Bouncer Configuration\n\n")
+	b.WriteString("# Crowdsec Bouncer Configuration\n#\n# Edit this file by hand and restart the plugin (disable and enable it in Zoraxy).\n# The plugin UI only shows these values; it never writes this file.\n\n")
 	if k := strings.TrimSpace(p.APIKey); k == "" || k == PlaceholderAPIKey {
 		w("CrowdSec bouncer key: sudo cscli bouncers add zoraxy-crowdsec-bouncer-plus\nAlternatively set the "+EnvAPIKey+" environment variable (it takes precedence).",
 			"# api_key: \"YOUR_CROWDSEC_BOUNCER_API_KEY\"\n")
@@ -333,44 +325,6 @@ func WriteFile(path string, data []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// keepConnectionFromFile copies the connection settings (Local API address, key and TLS, metrics
-// address) from config.yaml into c. They are edited by hand in that file and the UI cannot
-// change them, so a save from the UI must never put the values the plugin started with over
-// what was written there since. If the file cannot be read, c is left as it is.
-func (c *PluginConfig) keepConnectionFromFile() {
-	data, err := os.ReadFile(info.CONFIGURATION_FILE)
-	if err != nil {
-		return
-	}
-	var f PluginConfig
-	if yaml.Unmarshal(data, &f) != nil {
-		return
-	}
-	c.APIKey, c.AgentUrl = f.APIKey, f.AgentUrl
-	c.LAPICAPath, c.LAPICertPath, c.LAPIKeyPath = f.LAPICAPath, f.LAPICertPath, f.LAPIKeyPath
-	c.LAPIInsecureSkipVerify = f.LAPIInsecureSkipVerify
-	if v := strings.TrimSpace(f.InsightsURL); v != "" {
-		c.InsightsURL = v
-	}
-}
-
-// Save validates the configuration and writes it to config.yaml. The connection settings are
-// taken from the file as it is now (see keepConnectionFromFile), not from memory.
-func (p *PluginConfig) Save() error {
-	if err := p.PostProcess(); err != nil {
-		return err
-	}
-	if err := p.Validate(); err != nil {
-		return err
-	}
-	out := p.Clone()
-	out.keepConnectionFromFile()
-	if err := out.PostProcess(); err != nil {
-		return err
-	}
-	return WriteFile(info.CONFIGURATION_FILE, out.Render())
-}
-
 func (p *PluginConfig) LoadConfig() error {
 	configFile, err := os.Open(info.CONFIGURATION_FILE)
 	if err != nil {
@@ -379,8 +333,8 @@ func (p *PluginConfig) LoadConfig() error {
 			if writeErr := WriteFile(info.CONFIGURATION_FILE, def.Render()); writeErr != nil {
 				return fmt.Errorf("unable to create default config file: %w", writeErr)
 			}
-			*p = *def // the plugin keeps running with the defaults until the key is set in the UI
-			return fmt.Errorf("%w: %s (set api_key and agent_url in the plugin UI or in that file)", ErrConfigCreated, info.CONFIGURATION_FILE)
+			*p = *def // the plugin keeps running with the defaults until the key is set in the file
+			return fmt.Errorf("%w: %s (set api_key and agent_url in that file and restart the plugin)", ErrConfigCreated, info.CONFIGURATION_FILE)
 		}
 		return fmt.Errorf("unable to open config file: %w", err)
 	}
