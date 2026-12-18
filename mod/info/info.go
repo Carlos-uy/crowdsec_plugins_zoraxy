@@ -5,7 +5,7 @@ const (
 	PLUGIN_NAME           = "Crowdsec Bouncer Plus for Zoraxy"
 	PLUGIN_AUTHOR         = "Anthony Rubick (fork: Carlos-uy)"
 	PLUGIN_AUTHOR_CONTACT = "https://github.com/AnthonyMichaelTDM"
-	PLUGIN_DESCRIPTION    = "This plugin is a Crowdsec bouncer for Zoraxy. It blocks requests based on Crowdsec decisions, with trusted client-IP resolution, an allowlist (IPs, CIDRs and DDNS names), persistent statistics and a customizable block page."
+	PLUGIN_DESCRIPTION    = "PLUS (experimental line, installs alongside the stable one). Crowdsec bouncer for Zoraxy with real CrowdSec data (optional insights panel from CrowdSec metrics), trusted client-IP resolution, allowlist, persistent statistics and a customizable block page."
 	PLUGIN_URL            = "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy"
 	// PLUGIN_REPO is where releases are published (used by the update check).
 	PLUGIN_REPO             = "Carlos-uy/crowdsec_plugins_zoraxy"
@@ -19,8 +19,8 @@ const (
 
 	VERSION_MAJOR  = 1
 	VERSION_MINOR  = 4
-	VERSION_PATCH  = 2
-	VERSION_STRING = "v1.4.2"
+	VERSION_PATCH  = 3
+	VERSION_STRING = "v1.4.3"
 
 	// BOUNCER_USER_AGENT must use the name/version format expected by CrowdSec's LAPI.
 	BOUNCER_USER_AGENT = BOUNCER_TYPE + "/" + VERSION_STRING

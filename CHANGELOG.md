@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.3 (Plus line)
+
+* The plugin is easier to tell apart from the stable one in Zoraxy: its description now starts with "PLUS (experimental line…)", and the UI title shows a "Plus" badge.
+
 ## v1.4.2 (Plus line)
 
 * The connection settings (Local API address and key, TLS files, metrics address) are no longer editable in the UI: they are written by hand in `config.yaml` (restart the plugin after changing them). The Configuration panel shows what the plugin is using, read-only. Every other setting stays editable in the UI.
