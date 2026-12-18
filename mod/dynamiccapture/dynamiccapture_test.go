@@ -285,3 +285,10 @@ func TestPending(t *testing.T) {
 		t.Error("a fresh entry was refused after the flood expired")
 	}
 }
+
+// Len is the number of waiting entries; only the tests need it.
+func (p *Pending) Len() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.entries)
+}

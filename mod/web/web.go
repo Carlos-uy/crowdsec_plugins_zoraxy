@@ -58,28 +58,22 @@ type ConfigView struct {
 	InsightsSections       []string `json:"insights_sections"`
 }
 
-// ConfigUpdate is what the UI sends. A missing field stays unchanged; api_key "" keeps the
-// current key.
+// ConfigUpdate is what the UI sends. A missing field stays unchanged. The connection settings
+// (agent_url, api_key, lapi_*, insights_metrics_url) are deliberately absent: they are edited by
+// hand in config.yaml, and a request that carries them is rejected as an unknown field.
 type ConfigUpdate struct {
-	AgentURL               *string   `json:"agent_url"`
-	APIKey                 *string   `json:"api_key"`
-	StreamUpdateFrequency  *string   `json:"stream_update_frequency"`
-	LogLevel               *string   `json:"log_level"`
-	IsProxiedBehindCF      *bool     `json:"is_proxied_behind_cloudflare"`
-	IPSource               *string   `json:"ip_source"`
-	TrustedProxies         *[]string `json:"trusted_proxies"`
-	AllowPrivateIPs        *bool     `json:"allow_private_ips"`
-	BlockMode              *string   `json:"block_mode"`
-	BlockPageFile          *string   `json:"block_page_file"`
-	Origins                *[]string `json:"origins"`
-	LAPICAPath             *string   `json:"lapi_ca_cert_path"`
-	LAPICertPath           *string   `json:"lapi_cert_path"`
-	LAPIKeyPath            *string   `json:"lapi_key_path"`
-	LAPIInsecureSkipVerify *bool     `json:"lapi_insecure_skip_verify"`
-	InsightsEnabled        *bool     `json:"insights_enabled"`
-	InsightsURL            *string   `json:"insights_metrics_url"`
-	InsightsRefresh        *string   `json:"insights_refresh"`
-	InsightsSections       *[]string `json:"insights_sections"`
+	StreamUpdateFrequency *string   `json:"stream_update_frequency"`
+	LogLevel              *string   `json:"log_level"`
+	IsProxiedBehindCF     *bool     `json:"is_proxied_behind_cloudflare"`
+	IPSource              *string   `json:"ip_source"`
+	TrustedProxies        *[]string `json:"trusted_proxies"`
+	AllowPrivateIPs       *bool     `json:"allow_private_ips"`
+	BlockMode             *string   `json:"block_mode"`
+	BlockPageFile         *string   `json:"block_page_file"`
+	Origins               *[]string `json:"origins"`
+	InsightsEnabled       *bool     `json:"insights_enabled"`
+	InsightsRefresh       *string   `json:"insights_refresh"`
+	InsightsSections      *[]string `json:"insights_sections"`
 }
 
 func viewOf(c *config.PluginConfig) ConfigView {
@@ -112,10 +106,6 @@ func (u ConfigUpdate) Apply(base *config.PluginConfig) *config.PluginConfig {
 			*dst = strings.TrimSpace(*src)
 		}
 	}
-	set(&c.AgentUrl, u.AgentURL)
-	if u.APIKey != nil && strings.TrimSpace(*u.APIKey) != "" {
-		c.APIKey = strings.TrimSpace(*u.APIKey)
-	}
 	set(&c.StreamUpdateFrequency, u.StreamUpdateFrequency)
 	set(&c.LogLevelString, u.LogLevel)
 	if u.IsProxiedBehindCF != nil {
@@ -134,16 +124,9 @@ func (u ConfigUpdate) Apply(base *config.PluginConfig) *config.PluginConfig {
 	if u.Origins != nil {
 		c.Origins = *u.Origins
 	}
-	set(&c.LAPICAPath, u.LAPICAPath)
-	set(&c.LAPICertPath, u.LAPICertPath)
-	set(&c.LAPIKeyPath, u.LAPIKeyPath)
-	if u.LAPIInsecureSkipVerify != nil {
-		c.LAPIInsecureSkipVerify = *u.LAPIInsecureSkipVerify
-	}
 	if u.InsightsEnabled != nil {
 		c.InsightsEnabled = *u.InsightsEnabled
 	}
-	set(&c.InsightsURL, u.InsightsURL)
 	set(&c.InsightsRefresh, u.InsightsRefresh)
 	if u.InsightsSections != nil {
 		c.InsightsSections = *u.InsightsSections
@@ -162,12 +145,36 @@ func writeErr(w http.ResponseWriter, status int, err error) {
 	writeJSON(w, status, map[string]string{"error": err.Error()})
 }
 
-// post wraps a handler so that only POST is accepted.
+// csrfHeader is set by Zoraxy on every request it proxies to the plugin UI (after its own CSRF
+// check of the browser request). A page on another site cannot add a custom header to a request
+// aimed at the plugin without a CORS preflight, which the plugin never answers, so requiring it
+// keeps cross-site requests from changing anything.
+const csrfHeader = "X-Zoraxy-Csrf"
+
+var csrfRequired = true
+
+// DisableCSRFCheck turns the header check off. Only the standalone UI tool, which runs without
+// Zoraxy in front of it, calls this.
+func DisableCSRFCheck() { csrfRequired = false }
+
+// checkCSRF writes a 403 and returns false when a state-changing request did not come through Zoraxy.
+func checkCSRF(w http.ResponseWriter, r *http.Request) bool {
+	if !csrfRequired || r.Header.Get(csrfHeader) != "" {
+		return true
+	}
+	writeErr(w, http.StatusForbidden, errors.New("missing "+csrfHeader+" header: use the plugin UI inside Zoraxy"))
+	return false
+}
+
+// post wraps a handler so that only POST is accepted, and only through Zoraxy.
 func post(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			writeErr(w, http.StatusMethodNotAllowed, errors.New("use POST"))
+			return
+		}
+		if !checkCSRF(w, r) {
 			return
 		}
 		h(w, r)
@@ -308,7 +315,7 @@ func (s *Server) Handler(mux *http.ServeMux) {
 	mux.HandleFunc(p+"version", get(s.handleVersion))
 	mux.HandleFunc(p+"config", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
-			s.handleConfigPost(w, r)
+			post(s.handleConfigPost)(w, r)
 			return
 		}
 		get(s.handleConfigGet)(w, r)

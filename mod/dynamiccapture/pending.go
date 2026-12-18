@@ -80,10 +80,3 @@ func (p *Pending) Take(id string) (BlockInfo, bool) {
 	}
 	return e.info, true
 }
-
-// Len is the number of waiting entries (for tests and diagnostics).
-func (p *Pending) Len() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return len(p.entries)
-}

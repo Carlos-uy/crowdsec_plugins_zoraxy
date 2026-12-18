@@ -40,6 +40,7 @@ func newServer(t *testing.T) (*Server, http.Handler) {
 
 func do(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req.Header.Set(csrfHeader, "test-token") // what Zoraxy adds to every proxied request
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
@@ -64,9 +65,10 @@ func TestStateChangingEndpointsArePOSTOnly(t *testing.T) {
 
 func TestStatusNeverContainsTheAPIKey(t *testing.T) {
 	s, h := newServer(t)
-	rec := do(h, http.MethodPost, "/api/config", `{"api_key":"super-secret-key-123","agent_url":"http://127.0.0.1:1"}`)
-	if rec.Code != 200 {
-		t.Fatalf("config POST = %d %s", rec.Code, rec.Body)
+	cfg := s.Manager.Config().Clone()
+	cfg.APIKey = "super-secret-key-123" // connection settings come from config.yaml, not from the API
+	if err := s.Manager.Apply(cfg); err != nil {
+		t.Fatal(err)
 	}
 	for _, p := range []string{"/api/status", "/api/config"} {
 		out := do(h, http.MethodGet, p, "").Body.String()
@@ -91,9 +93,10 @@ func TestStatusNeverContainsTheAPIKey(t *testing.T) {
 
 func TestConfigValidationAndKeepKey(t *testing.T) {
 	s, h := newServer(t)
-	do(h, http.MethodPost, "/api/config", `{"api_key":"k1"}`)
-	if rec := do(h, http.MethodPost, "/api/config", `{"agent_url":"ftp://x"}`); rec.Code != http.StatusBadRequest {
-		t.Errorf("invalid URL accepted: %d", rec.Code)
+	cfg := s.Manager.Config().Clone()
+	cfg.APIKey = "k1"
+	if err := s.Manager.Apply(cfg); err != nil {
+		t.Fatal(err)
 	}
 	if rec := do(h, http.MethodPost, "/api/config", `{"unknown_field":1}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("unknown field accepted: %d", rec.Code)
@@ -104,11 +107,63 @@ func TestConfigValidationAndKeepKey(t *testing.T) {
 	if got := s.Manager.Config().IPSource; got == "bogus" {
 		t.Error("an invalid config was applied")
 	}
-	if rec := do(h, http.MethodPost, "/api/config", `{"api_key":"","log_level":"info"}`); rec.Code != 200 {
+	if rec := do(h, http.MethodPost, "/api/config", `{"log_level":"info"}`); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	if s.Manager.Config().APIKey != "k1" {
-		t.Error("an empty api_key must keep the current key")
+		t.Error("a save from the UI must keep the current key")
+	}
+}
+
+// The connection settings are edited by hand in config.yaml: the API refuses them, so memory
+// and file can never diverge.
+func TestConnectionSettingsAreNotAcceptedByTheAPI(t *testing.T) {
+	s, h := newServer(t)
+	before := s.Manager.Config().AgentUrl
+	for _, body := range []string{
+		`{"agent_url":"http://127.0.0.1:2"}`, `{"api_key":"other"}`, `{"lapi_ca_cert_path":"/x.pem"}`,
+		`{"lapi_cert_path":"/x.pem"}`, `{"lapi_key_path":"/x.key"}`, `{"lapi_insecure_skip_verify":true}`,
+		`{"insights_metrics_url":"http://127.0.0.1:2/metrics"}`,
+	} {
+		if rec := do(h, http.MethodPost, "/api/config", body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s accepted: %d", body, rec.Code)
+		}
+	}
+	if c := s.Manager.Config(); c.AgentUrl != before || c.APIKey == "other" || c.LAPIInsecureSkipVerify {
+		t.Errorf("a connection setting was applied: %+v", c)
+	}
+}
+
+// A request that did not come through Zoraxy (no X-Zoraxy-Csrf header) must not change anything.
+func TestStateChangesNeedTheZoraxyCSRFHeader(t *testing.T) {
+	s, h := newServer(t)
+	raw := func(target, body string) int {
+		req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+		req.Header.Set("Origin", "https://evil.example")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for _, c := range []struct{ target, body string }{
+		{"/api/allow-add?ip=203.0.113.9", ""}, {"/api/allow-remove?ip=203.0.113.9", ""},
+		{"/api/config", `{"block_mode":"deny"}`},
+	} {
+		if code := raw(c.target, c.body); code != http.StatusForbidden {
+			t.Errorf("%s without the header = %d, want 403", c.target, code)
+		}
+	}
+	if len(s.Manager.Allow.Entries()) != 0 || s.Manager.Config().BlockMode == "deny" {
+		t.Error("a request without the header changed the state")
+	}
+	if rec := do(h, http.MethodPost, "/api/allow-add?ip=203.0.113.9", ""); rec.Code != 200 {
+		t.Errorf("with the header = %d", rec.Code)
+	}
+	// reads stay open: they change nothing
+	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Errorf("GET status without the header = %d", rec.Code)
 	}
 }
 
@@ -175,7 +230,7 @@ func TestInsightsSettingsAndStatus(t *testing.T) {
 	if st.Config.InsightsEnabled || st.Insights == nil || st.Insights.Enabled {
 		t.Fatalf("insights must start off: %+v", st.Config)
 	}
-	for _, body := range []string{`{"insights_metrics_url":"ftp://x"}`, `{"insights_refresh":"1s"}`, `{"insights_sections":["nope"]}`} {
+	for _, body := range []string{`{"insights_refresh":"1s"}`, `{"insights_sections":["nope"]}`} {
 		if rec := do(h, http.MethodPost, "/api/config", body); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s accepted: %d", body, rec.Code)
 		}

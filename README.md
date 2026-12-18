@@ -168,6 +168,9 @@ The settings live in `config.yaml` next to the plugin (created with mode `0600` 
 | `api_key` | – | CrowdSec bouncer key (`sudo cscli bouncers add zoraxy-crowdsec-bouncer-plus`). The environment variable `CROWDSEC_BOUNCER_API_KEY`, when set in Zoraxy's environment, takes precedence and keeps the key out of the file. |
 | `agent_url` | `http://127.0.0.1:8080` | CrowdSec Local API. |
 | `stream_update_frequency` | `10s` | How often decision changes are pulled. |
+| `insights_enabled` | `false` | Show the optional CrowdSec insights panel (see [CrowdSec insights](#crowdsec-insights-optional)). |
+| `insights_refresh` | `30s` | How often the metrics are read (at least `5s`). |
+| `insights_sections` | `[]` | Which insights sections to show; empty means all. |
 | `log_level` | `warning` | `trace`, `debug`, `info`, `warning`, `error`. |
 | `is_proxied_behind_cloudflare` | `true` | Believe `CF-Connecting-IP` when the connection comes from Cloudflare's ranges. |
 | `ip_source` | `auto` | `auto`: the address Zoraxy resolved, else the direct peer plus headers of trusted proxies. `zoraxy`: only Zoraxy's address. `headers`: ignore Zoraxy's address. |

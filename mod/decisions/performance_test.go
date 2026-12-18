@@ -23,7 +23,7 @@ func BenchmarkLargeBlocklistExactIPHit(b *testing.B) {
 	c := largeBlocklistCache()
 	b.ResetTimer()
 	for b.Loop() {
-		if c.GetBan("10.0.0.1") == nil {
+		if getBan(c, "10.0.0.1") == nil {
 			b.Fatal("expected exact-IP ban")
 		}
 	}
@@ -33,7 +33,7 @@ func BenchmarkLargeBlocklistCIDRHit(b *testing.B) {
 	c := largeBlocklistCache()
 	b.ResetTimer()
 	for b.Loop() {
-		if c.GetBan("192.0.2.123") == nil {
+		if getBan(c, "192.0.2.123") == nil {
 			b.Fatal("expected CIDR ban")
 		}
 	}
@@ -43,7 +43,7 @@ func BenchmarkLargeBlocklistIPv4Miss(b *testing.B) {
 	c := largeBlocklistCache()
 	b.ResetTimer()
 	for b.Loop() {
-		if c.GetBan("198.51.100.1") != nil {
+		if getBan(c, "198.51.100.1") != nil {
 			b.Fatal("unexpected ban")
 		}
 	}
@@ -53,7 +53,7 @@ func BenchmarkLargeBlocklistIPv6Miss(b *testing.B) {
 	c := largeBlocklistCache()
 	b.ResetTimer()
 	for b.Loop() {
-		if c.GetBan("2001:db8:ffff::1") != nil {
+		if getBan(c, "2001:db8:ffff::1") != nil {
 			b.Fatal("unexpected ban")
 		}
 	}
@@ -159,7 +159,7 @@ func TestIndexPreservesDecisionMatching(t *testing.T) {
 					best = specificity
 				}
 			}
-			if got := c.GetBan(raw); got != want {
+			if got := getBan(c, raw); got != want {
 				t.Fatalf("%s: got %v want %v", raw, *got, *want)
 			}
 		}
@@ -174,7 +174,7 @@ func TestIndexPreservesDecisionMatching(t *testing.T) {
 func TestZonedIPv6DecisionIsIgnored(t *testing.T) {
 	c := NewCache()
 	c.Apply(&models.DecisionsStreamResponse{New: []*models.Decision{decision(1, "ip", "fe80::1%eth0", "ban")}})
-	if got := c.GetBan("fe80::1"); got != nil {
+	if got := getBan(c, "fe80::1"); got != nil {
 		t.Fatalf("zoned decision must not ban the unzoned address, got %v", got)
 	}
 }

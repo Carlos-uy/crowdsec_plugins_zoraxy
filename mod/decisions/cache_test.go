@@ -1,11 +1,20 @@
 package decisions
 
 import (
+	"net/netip"
 	"strconv"
 	"testing"
 
 	"github.com/crowdsecurity/crowdsec/pkg/models"
 )
+
+func getBan(c *Cache, ip string) *models.Decision {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return nil
+	}
+	return c.GetBanAddr(addr)
+}
 
 func str(value string) *string { return &value }
 
@@ -20,18 +29,18 @@ func TestCacheAppliesNewAndDeletedDecisions(t *testing.T) {
 	rangeDecision := decision(2, "range", "2001:db8::/32", "ban")
 
 	cache.Apply(&models.DecisionsStreamResponse{New: []*models.Decision{ipDecision, maskedIPDecision, rangeDecision}})
-	if got := cache.GetBan("203.0.113.10"); got != ipDecision {
+	if got := getBan(cache, "203.0.113.10"); got != ipDecision {
 		t.Fatalf("expected IP decision, got %#v", got)
 	}
-	if got := cache.GetBan("2001:db8::42"); got != rangeDecision {
+	if got := getBan(cache, "2001:db8::42"); got != rangeDecision {
 		t.Fatalf("expected range decision, got %#v", got)
 	}
-	if got := cache.GetBan("198.51.100.4"); got != maskedIPDecision {
+	if got := getBan(cache, "198.51.100.4"); got != maskedIPDecision {
 		t.Fatalf("expected masked IP decision, got %#v", got)
 	}
 
 	cache.Apply(&models.DecisionsStreamResponse{Deleted: []*models.Decision{ipDecision}})
-	if got := cache.GetBan("203.0.113.10"); got != nil {
+	if got := getBan(cache, "203.0.113.10"); got != nil {
 		t.Fatalf("expected deleted decision to be absent, got %#v", got)
 	}
 }
@@ -43,7 +52,7 @@ func TestCacheIgnoresNonBanAndInvalidDecisions(t *testing.T) {
 		decision(2, "ip", "not-an-ip", "ban"),
 	}})
 
-	if got := cache.GetBan("203.0.113.10"); got != nil {
+	if got := getBan(cache, "203.0.113.10"); got != nil {
 		t.Fatalf("expected no matching ban, got %#v", got)
 	}
 }
@@ -56,12 +65,12 @@ func TestCachePrefersExactIPThenMostSpecificRange(t *testing.T) {
 	equallySpecificNewerRange := decision(4, "range", "203.0.113.0/25", "ban")
 
 	cache.Apply(&models.DecisionsStreamResponse{New: []*models.Decision{wideRange, narrowRange, exactIP, equallySpecificNewerRange}})
-	if got := cache.GetBan("203.0.113.10"); got != exactIP {
+	if got := getBan(cache, "203.0.113.10"); got != exactIP {
 		t.Fatalf("expected exact IP decision, got %#v", got)
 	}
 
 	cache.Apply(&models.DecisionsStreamResponse{Deleted: []*models.Decision{exactIP}})
-	if got := cache.GetBan("203.0.113.10"); got != equallySpecificNewerRange {
+	if got := getBan(cache, "203.0.113.10"); got != equallySpecificNewerRange {
 		t.Fatalf("expected deterministic most-specific range decision, got %#v", got)
 	}
 }
@@ -73,17 +82,17 @@ func TestCacheMatchesIPv4WrittenAsIPv6(t *testing.T) {
 	cache.Apply(&models.DecisionsStreamResponse{New: []*models.Decision{ban, rangeBan}})
 
 	for _, ip := range []string{"::ffff:203.0.113.10", "::FFFF:203.0.113.10"} {
-		if got := cache.GetBan(ip); got != ban {
+		if got := getBan(cache, ip); got != ban {
 			t.Errorf("GetBan(%s) = %#v, want the IPv4 ban", ip, got)
 		}
 	}
-	if got := cache.GetBan("::ffff:198.51.100.77"); got != rangeBan {
+	if got := getBan(cache, "::ffff:198.51.100.77"); got != rangeBan {
 		t.Errorf("mapped address missed the IPv4 range ban: %#v", got)
 	}
-	if got := cache.GetBan("::ffff:203.0.113.11"); got != nil {
+	if got := getBan(cache, "::ffff:203.0.113.11"); got != nil {
 		t.Errorf("unrelated mapped address was banned: %#v", got)
 	}
-	if got := cache.GetBan("not an ip"); got != nil {
+	if got := getBan(cache, "not an ip"); got != nil {
 		t.Errorf("garbage was banned: %#v", got)
 	}
 }
@@ -163,3 +172,21 @@ func TestBreakdownCapsScenarios(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// A decision re-sent with the same ID but no longer a ban must stop blocking.
+func TestCacheRetypedDecisionStopsBlocking(t *testing.T) {
+	cache := NewCache()
+	cache.Apply(&models.DecisionsStreamResponse{New: []*models.Decision{decision(7, "ip", "203.0.113.50", "ban")}})
+	if getBan(cache, "203.0.113.50") == nil {
+		t.Fatal("not banned")
+	}
+	cache.Apply(&models.DecisionsStreamResponse{New: []*models.Decision{decision(7, "ip", "203.0.113.50", "captcha")}})
+	if got := getBan(cache, "203.0.113.50"); got != nil || cache.Len() != 0 {
+		t.Fatalf("still banned after becoming a captcha: %#v, %d decisions", got, cache.Len())
+	}
+	// and a plain captcha that was never a ban is still ignored
+	cache.Apply(&models.DecisionsStreamResponse{New: []*models.Decision{decision(8, "ip", "203.0.113.51", "captcha")}})
+	if getBan(cache, "203.0.113.51") != nil || cache.Len() != 0 {
+		t.Fatal("a captcha decision must not block")
+	}
+}

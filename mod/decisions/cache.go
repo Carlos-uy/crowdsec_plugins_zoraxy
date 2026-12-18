@@ -170,11 +170,17 @@ func (c *Cache) Apply(update *models.DecisionsStreamResponse) {
 	}
 
 	for _, decision := range update.New {
-		if decision == nil || decision.Type == nil || !strings.EqualFold(*decision.Type, "ban") {
+		if decision == nil {
 			continue
 		}
+		// A decision that is re-sent with the same ID replaces the old one, even when it stopped
+		// being a ban: otherwise the old ban would stay in force.
 		if existing, ok := c.decisions[decision.ID]; ok {
 			c.unindex(existing)
+			delete(c.decisions, decision.ID)
+		}
+		if decision.Type == nil || !strings.EqualFold(*decision.Type, "ban") {
+			continue
 		}
 		c.decisions[decision.ID] = decision
 		c.index(decision)
@@ -196,16 +202,7 @@ func (c *Cache) LastUpdate() time.Time {
 	return time.Time{}
 }
 
-// GetBan returns the most specific matching IP or CIDR ban decision, if any.
-func (c *Cache) GetBan(rawIP string) *models.Decision {
-	ip, err := netip.ParseAddr(rawIP)
-	if err != nil {
-		return nil
-	}
-	return c.GetBanAddr(ip)
-}
-
-// GetBanAddr is GetBan for an already parsed address.
+// GetBanAddr returns the most specific matching IP or CIDR ban decision, if any.
 func (c *Cache) GetBanAddr(ip netip.Addr) *models.Decision {
 	// The trie keeps IPv4 and IPv6 apart, so ::ffff:203.0.113.5 would never match a ban on
 	// 203.0.113.5 unless it is first turned into its IPv4 form.

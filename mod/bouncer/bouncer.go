@@ -133,9 +133,6 @@ func (m *Manager) Resolver() *clientip.Resolver { return m.resolver.Load() }
 // Cache returns the active decision cache.
 func (m *Manager) Cache() *decisions.Cache { return m.cache.Load() }
 
-// ZoraxyVersion is the version Zoraxy reported (may be empty).
-func (m *Manager) ZoraxyVersion() string { return m.zoraxy }
-
 // DenySupported reports whether this Zoraxy can reject a request from the sniff step.
 func (m *Manager) DenySupported() bool { return update.AtLeast(m.zoraxy, MinZoraxyForDeny) }
 
@@ -356,7 +353,7 @@ func (m *Manager) Check(raw string) CheckResult {
 		res.Banned = true
 		res.Decision, res.Scenario, res.Origin = deref(d.Value), deref(d.Scenario), deref(d.Origin)
 	}
-	res.WouldBlock = res.Banned && res.Exempt == "" && m.state.Load().Running
+	res.WouldBlock = res.Banned && res.Exempt == ""
 	return res
 }
 

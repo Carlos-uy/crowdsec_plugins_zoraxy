@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.4 (Plus line)
+
+* **Security hardening:** every request that changes something (`POST /api/config`, `allow-add`, `allow-remove`) must carry the `X-Zoraxy-Csrf` header that Zoraxy adds when it proxies the plugin UI; otherwise it is answered with 403 and nothing changes. A web page on another site can no longer drive the plugin API.
+* `POST /api/config` no longer accepts the connection settings (`agent_url`, `api_key`, `lapi_*`, `insights_metrics_url`): they are edited by hand in `config.yaml`, so what runs in memory can no longer differ from the file. The UI never sent them.
+* A decision that CrowdSec re-sends with the same ID but a type other than `ban` now lifts the old ban instead of leaving it in force.
+* "Check an IP" gives the same verdict as the real request path even if the stream to CrowdSec is stopped (it used to say "would not block" while the cached bans were still enforced).
+* Removed code that nothing used (`Manager.ZoraxyVersion`, `Cache.GetBan`) and moved a test-only helper into the tests. The README table now lists `insights_enabled`, `insights_refresh` and `insights_sections`.
+
 ## v1.4.3 (Plus line)
 
 * The plugin is easier to tell apart from the stable one in Zoraxy: its description now starts with "PLUS (experimental line…)", and the UI title shows a "Plus" badge.
