@@ -92,11 +92,18 @@
   <div class="table-wrap"><table class="tbl mid" id="allow-table"><thead><tr><th>Entry</th><th>Resolves to</th><th class="act"></th></tr></thead><tbody></tbody></table></div>
   </section>
 
-  <section class="panel">
-  <h2>Configuration</h2>
-  <p class="hint">Everything is written by hand in <code>config.yaml</code>, in the plugin folder, and this card only shows what the plugin is using now.
-    The comments in that file explain every setting. <b>Restart the plugin after changing it</b> (disable and enable it in Zoraxy).</p>
-  <div id="cfg-view"></div>
+  <section class="panel cfg-panel">
+  <div class="cfg-top">
+    <h2>Configuration</h2>
+    <div class="cfg-badges">
+      <span class="pill"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> read-only</span>
+      <span class="pill mono">config.yaml</span>
+      <span class="pill warn">restart the plugin to apply changes</span>
+    </div>
+  </div>
+  <p class="hint">What the plugin is using right now. Everything is written by hand in <code>config.yaml</code>, in the plugin folder; the comments in that file explain each setting.
+    To restart the plugin, disable and enable it in Zoraxy.</p>
+  <div id="cfg-view" class="cfg-grid"></div>
   </section>
 
   <section class="panel">
@@ -225,35 +232,51 @@ function renderInsights(s) {
 }
 
 // renderConfig shows every setting of config.yaml, read-only, under the name it has in that file.
+const ICONS = {
+  plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v5"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+  pulse: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+};
 function renderConfig(s) {
   const c = s.config || {};
-  const yn = v => v ? 'yes' : 'no';
-  const list = (v, empty) => (v && v.length) ? v.join(', ') : empty;
-  const key = c.api_key_from_env ? 'set (from the ' + c.api_key_env_name + ' environment variable)' : (c.api_key_set ? 'set' : 'not set');
-  const mode = c.block_mode + (s.blockMode && s.blockMode !== c.block_mode ? ' (in use: ' + s.blockMode + ')' : '');
-  const groups = [
-    ['Connection to CrowdSec', [
-      ['agent_url', c.agent_url || '-'], ['api_key', key],
-      ['lapi_ca_cert_path', c.lapi_ca_cert_path || '-'], ['lapi_cert_path', c.lapi_cert_path || '-'],
-      ['lapi_key_path', c.lapi_key_path || '-'], ['lapi_insecure_skip_verify', yn(c.lapi_insecure_skip_verify)],
-      ['insights_metrics_url', c.insights_metrics_url || '-'],
+  const mono = v => '<span class="mono">' + esc(v) + '</span>';
+  const unset = t => '<span class="muted">' + esc(t || 'not set') + '</span>';
+  const text = v => v ? mono(v) : unset();
+  const onoff = v => '<span class="tog ' + (v ? 'on' : 'off') + '"><i></i>' + (v ? 'on' : 'off') + '</span>';
+  const chips = (v, empty) => (v && v.length) ? v.map(x => '<span class="chip">' + esc(x) + '</span>').join('') : unset(empty);
+  const secret = c.api_key_from_env
+    ? '<span class="pill ok">set via ' + esc(c.api_key_env_name) + '</span>'
+    : (c.api_key_set ? '<span class="pill ok">set</span>' : '<span class="pill bad">not set</span>');
+  const mode = '<span class="chip strong">' + esc(c.block_mode || '-') + '</span>' +
+    (s.blockMode && s.blockMode !== c.block_mode ? ' <span class="pill warn">in use: ' + esc(s.blockMode) + '</span>' : '');
+  const tiles = [
+    ['blue', 'plug', 'Connection to CrowdSec', 'Where the plugin gets the bans from', [
+      ['agent_url', text(c.agent_url)], ['api_key', secret],
+      ['lapi_ca_cert_path', text(c.lapi_ca_cert_path)], ['lapi_cert_path', text(c.lapi_cert_path)],
+      ['lapi_key_path', text(c.lapi_key_path)], ['lapi_insecure_skip_verify', onoff(c.lapi_insecure_skip_verify)],
     ]],
-    ['Blocking', [
-      ['stream_update_frequency', c.stream_update_frequency || '-'], ['block_mode', mode],
-      ['origins', list(c.origins, 'all origins')], ['allow_private_ips', yn(c.allow_private_ips) + ' (never block private networks)'],
-      ['block_page_file', c.block_page_file || 'block.html or built-in'], ['log_level', c.log_level || '-'],
+    ['red', 'shield', 'Blocking', 'What is enforced and how', [
+      ['block_mode', mode], ['stream_update_frequency', text(c.stream_update_frequency)],
+      ['origins', chips(c.origins, 'all origins')], ['allow_private_ips', onoff(c.allow_private_ips)],
+      ['block_page_file', c.block_page_file ? mono(c.block_page_file) : unset('block.html or built-in')],
+      ['log_level', '<span class="chip">' + esc(c.log_level || '-') + '</span>'],
     ]],
-    ['Client address', [
-      ['ip_source', c.ip_source || '-'], ['is_proxied_behind_cloudflare', yn(c.is_proxied_behind_cloudflare)],
-      ['trusted_proxies', list(c.trusted_proxies, 'none')],
+    ['amber', 'globe', 'Client address', 'How the real visitor IP is found', [
+      ['ip_source', '<span class="chip strong">' + esc(c.ip_source || '-') + '</span>'],
+      ['is_proxied_behind_cloudflare', onoff(c.is_proxied_behind_cloudflare)],
+      ['trusted_proxies', chips(c.trusted_proxies, 'none')],
     ]],
-    ['CrowdSec insights', [
-      ['insights_enabled', yn(c.insights_enabled)], ['insights_refresh', c.insights_refresh || '-'],
-      ['insights_sections', list(c.insights_sections, 'all sections')],
+    ['green', 'pulse', 'CrowdSec insights', 'Optional numbers read from CrowdSec metrics', [
+      ['insights_enabled', onoff(c.insights_enabled)], ['insights_metrics_url', text(c.insights_metrics_url)],
+      ['insights_refresh', text(c.insights_refresh)], ['insights_sections', chips(c.insights_sections, 'all sections')],
     ]],
   ];
-  $('cfg-view').innerHTML = groups.map((g, i) => '<h3' + (i ? ' style="margin-top:1.4em"' : '') + '>' + esc(g[0]) + '</h3><dl class="kv keys">' +
-    g[1].map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('') + '</dl>').join('');
+  $('cfg-view').innerHTML = tiles.map(t => '<div class="cfg-tile ' + t[0] + '">' +
+    '<div class="cfg-head"><span class="cfg-ico"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' + ICONS[t[1]] + '</svg></span>' +
+    '<div><h3>' + esc(t[2]) + '</h3><div class="cfg-sub">' + esc(t[3]) + '</div></div></div>' +
+    t[4].map(r => '<div class="cfg-row"><span class="cfg-k">' + esc(r[0]) + '</span><span class="cfg-v">' + r[1] + '</span></div>').join('') +
+    '</div>').join('');
 }
 
 function render(s) {

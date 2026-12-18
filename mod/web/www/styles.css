@@ -31,7 +31,6 @@ code { overflow-wrap: anywhere; }
 .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .7em 1.4em; margin: 0; }
 .kv > div { min-width: 0; }
 .kv dt { opacity: .65; font-size: .8em; text-transform: uppercase; letter-spacing: .05em; }
-.kv.keys dt { text-transform: none; letter-spacing: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .kv dd { margin: .1em 0 0; font-weight: 600; overflow-wrap: anywhere; }
 
 .table-wrap, .scroll-box { border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
@@ -87,3 +86,35 @@ details summary { cursor: pointer; margin: .4em 0; opacity: .85; }
 
 #insights-panel .cards { margin-bottom: 1em; }
 .plus-tag { font-size: .5em; vertical-align: middle; padding: .15em .6em; border-radius: 999px; border: 1px solid #f59e0b; color: #f59e0b; letter-spacing: .06em; text-transform: uppercase; }
+
+/* Configuration card (read-only view of config.yaml) */
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+.muted { opacity: .5; font-style: italic; font-weight: 400; }
+.cfg-panel { background: linear-gradient(160deg, var(--soft), rgba(128,128,128,.03)); }
+.cfg-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; margin-bottom: .3em; }
+.cfg-top h2 { margin: 0; }
+.cfg-badges { display: flex; flex-wrap: wrap; gap: .45em; }
+.cfg-badges .pill { display: inline-flex; align-items: center; gap: .4em; }
+.cfg-badges svg, .cfg-ico svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1em; margin-top: .6em; }
+.cfg-tile { --acc: #3b82f6; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; padding: 1em 1.1em .7em;
+  background: rgba(128,128,128,.06); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+.cfg-tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--acc), transparent); }
+.cfg-tile:hover { transform: translateY(-2px); border-color: var(--acc); box-shadow: 0 8px 22px -12px var(--acc); }
+.cfg-tile.blue { --acc: #3b82f6; } .cfg-tile.red { --acc: #ef4444; } .cfg-tile.amber { --acc: #f59e0b; } .cfg-tile.green { --acc: #22c55e; }
+.cfg-head { display: flex; align-items: center; gap: .8em; margin-bottom: .6em; }
+.cfg-head h3 { margin: 0; font-size: 1.02em; }
+.cfg-sub { font-size: .8em; opacity: .6; }
+.cfg-ico { flex: none; width: 2.5em; height: 2.5em; display: grid; place-items: center; border-radius: 12px; color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 16%, transparent); }
+.cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .5em 0; border-top: 1px solid var(--line); min-width: 0; }
+.cfg-k { flex: none; max-width: 52%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .78em; opacity: .6; overflow-wrap: anywhere; }
+.cfg-v { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .35em; min-width: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.chip { display: inline-block; padding: .08em .65em; border-radius: 8px; font-size: .85em; font-weight: 600;
+  background: color-mix(in srgb, var(--acc, #888) 14%, transparent); border: 1px solid color-mix(in srgb, var(--acc, #888) 35%, transparent); }
+.chip.strong { background: color-mix(in srgb, var(--acc, #888) 28%, transparent); }
+.tog { display: inline-flex; align-items: center; gap: .45em; padding: .1em .7em .1em .55em; border-radius: 999px; font-size: .85em; font-weight: 600; border: 1px solid var(--line); }
+.tog i { width: .6em; height: .6em; border-radius: 50%; background: #9ca3af; }
+.tog.on { background: rgba(34,197,94,.15); border-color: rgba(34,197,94,.5); } .tog.on i { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.22); }
+.tog.off { opacity: .75; }
+@media (max-width: 480px) { .cfg-grid { grid-template-columns: 1fr; } .cfg-row { flex-direction: column; align-items: flex-start; gap: .3em; } .cfg-v { justify-content: flex-start; text-align: left; } .cfg-k { max-width: 100%; } }

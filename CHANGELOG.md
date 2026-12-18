@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.5.1 (Plus line)
+
+* The Configuration card has a new look: four tiles (connection, blocking, client address, insights) with an icon and accent colour each, setting names in monospace, on/off switches, chips for lists, a "set" badge for the API key, and badges saying it is read-only and needs a restart. It adapts to light and dark themes and to phones.
+
 ## v1.5.0 (Plus line)
 
 * **The whole configuration is written by hand in `config.yaml`; the UI no longer writes it.** The Configuration card shows every setting the plugin is using, read-only and under the name it has in the file. Change the file and restart the plugin (disable and enable it in Zoraxy).
