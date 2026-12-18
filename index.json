@@ -1,0 +1,33 @@
+[
+ {
+  "IconPath": "https://raw.githubusercontent.com/Carlos-uy/crowdsec_plugins_zoraxy/refs/heads/main/icon.png",
+  "PluginIntroSpect": {
+   "id": "com.carlosuy.zoraxycrowdsecbouncerplus",
+   "name": "Crowdsec Bouncer Plus for Zoraxy",
+   "author": "Anthony Rubick (fork: Carlos-uy)",
+   "author_contact": "https://github.com/AnthonyMichaelTDM",
+   "description": "This plugin is a Crowdsec bouncer for Zoraxy. It blocks requests based on Crowdsec decisions, with trusted client-IP resolution, an allowlist (IPs, CIDRs and DDNS names), persistent statistics and a customizable block page.",
+   "url": "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy",
+   "type": 0,
+   "version_major": 1,
+   "version_minor": 3,
+   "version_patch": 6,
+   "static_capture_paths": null,
+   "static_capture_ingress": "",
+   "dynamic_capture_sniff": "/d_sniff",
+   "dynamic_capture_ingress": "/d_capture",
+   "ui_path": "/",
+   "subscription_path": "",
+   "subscriptions_events": null
+  },
+  "DownloadURLs": {
+   "linux_386": "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/latest/download/zoraxycrowdsecbouncerplus_linux_386",
+   "linux_amd64": "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/latest/download/zoraxycrowdsecbouncerplus_linux_amd64",
+   "linux_arm": "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/latest/download/zoraxycrowdsecbouncerplus_linux_arm",
+   "linux_arm64": "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/latest/download/zoraxycrowdsecbouncerplus_linux_arm64",
+   "linux_mipsle": "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/latest/download/zoraxycrowdsecbouncerplus_linux_mipsle",
+   "linux_riscv64": "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/latest/download/zoraxycrowdsecbouncerplus_linux_riscv64",
+   "windows_amd64": "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/latest/download/zoraxycrowdsecbouncerplus_windows_amd64.exe"
+  }
+ }
+]
