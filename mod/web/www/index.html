@@ -152,6 +152,7 @@
     </details>
     <br>
     <button type="submit" class="ui primary button" id="cfg-save">Save and apply</button>
+    <div id="cfg-msg" class="ui small message" style="display:none;margin-top:1em" role="status"></div>
   </form>
   </section>
 
@@ -177,6 +178,17 @@ const csrf = () => (document.querySelector('meta[name="zoraxy.csrf.Token"]') || 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Number(n || 0).toLocaleString();
 let msgTimer;
+
+// formFlash shows the result next to the Save button: the page is long and the top message is out of sight.
+let formMsgTimer;
+function formFlash(text, ok) {
+  const m = $('cfg-msg');
+  m.className = 'ui small message ' + (ok ? 'positive' : 'negative');
+  m.textContent = text; m.style.display = '';
+  clearTimeout(formMsgTimer);
+  if (ok) formMsgTimer = setTimeout(() => { m.style.display = 'none'; }, 8000);
+  m.scrollIntoView({ block: 'nearest' });
+}
 
 function flash(text, ok) {
   const m = $('msg');
@@ -415,7 +427,7 @@ $('cfg-form').onsubmit = async e => {
   e.preventDefault();
   const boxes = Array.from(document.querySelectorAll('[data-sec]'));
   const picked = boxes.filter(i => i.checked).map(i => i.dataset.sec);
-  if ($('f-insights_enabled').checked && !picked.length) { flash('Pick at least one insights section, or switch insights off.', false); return; }
+  if ($('f-insights_enabled').checked && !picked.length) { formFlash('Pick at least one insights section, or switch insights off.', false); return; }
   const secs = picked.length === boxes.length ? [] : picked; // empty = all
   const body = {
     agent_url: $('f-agent_url').value, stream_update_frequency: $('f-stream_update_frequency').value,
@@ -429,10 +441,12 @@ $('cfg-form').onsubmit = async e => {
     insights_refresh: $('f-insights_refresh').value, insights_sections: secs,
   };
   if (!$('f-api_key').disabled && $('f-api_key').value.trim()) body.api_key = $('f-api_key').value;
+  $('cfg-save').disabled = true;
   try {
     const r = await api('config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    fillForm(r.config); flash('Configuration saved and applied', true); refresh();
-  } catch (err) { flash(err.message, false); }
+    fillForm(r.config); formFlash('Configuration saved to config.yaml and applied', true); refresh();
+  } catch (err) { formFlash('Not saved: ' + err.message, false); }
+  finally { $('cfg-save').disabled = false; }
 };
 
 async function showPage(def) {

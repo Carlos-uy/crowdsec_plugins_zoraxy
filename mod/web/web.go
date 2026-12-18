@@ -245,11 +245,13 @@ func (s *Server) handleConfigPost(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&u); err != nil {
+		s.Logger.Warnf("configuration from the UI not saved: invalid JSON: %v", err)
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("invalid JSON: %w", err))
 		return
 	}
 	next := u.Apply(s.Manager.Config())
 	if err := s.Manager.Apply(next); err != nil {
+		s.Logger.Warnf("configuration from the UI not saved: %v", err)
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}

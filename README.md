@@ -112,14 +112,14 @@ Then, copy the link to the latest binary from the [releases page](https://github
 ```bash
 cd /opt/zoraxy/plugins/zoraxycrowdsecbouncerplus
 # wget <LINK_TO_LATEST_BINARY>
-wget https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/download/v1.4.0/zoraxycrowdsecbouncerplus_linux_amd64 -O zoraxycrowdsecbouncerplus
+wget https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/download/v1.4.1/zoraxycrowdsecbouncerplus_linux_amd64 -O zoraxycrowdsecbouncerplus
 chmod +x zoraxycrowdsecbouncerplus
 ```
 
 Do the same for the `config.yaml` file:
 
 ```bash
-wget https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/download/v1.4.0/config.yaml
+wget https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/download/v1.4.1/config.yaml
 ```
 
 ### From Source

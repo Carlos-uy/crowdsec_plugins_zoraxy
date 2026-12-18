@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.1 (Plus line)
+
+* UI: the result of "Save and apply" now appears right under the button (it used to show only at the top of the long page, out of sight), says "Not saved: <reason>" on failure, and the button is disabled while it saves.
+* A configuration that cannot be saved from the UI is now also written to the plugin log (warning), with the reason.
+
 ## v1.4.0 (Plus line)
 
 * New optional feature **CrowdSec insights**: the plugin reads CrowdSec's own Prometheus metrics endpoint (the `prometheus` section of CrowdSec's `config.yaml`, default `http://127.0.0.1:6060/metrics`) and shows genuine CrowdSec data in a new panel: active decisions by origin, action and scenario; alerts; the scenarios that triggered most; the bouncers and machines the Local API sees (requests, heartbeat); and when the Central API (community blocklist) was last pulled, with its errors.
