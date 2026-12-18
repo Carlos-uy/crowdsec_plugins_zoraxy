@@ -285,3 +285,50 @@ func TestFirstRunKeepsDefaultsInMemory(t *testing.T) {
 		t.Error("a fresh configuration has no API key yet")
 	}
 }
+
+func TestInsightsDefaultsOffAndValidation(t *testing.T) {
+	dir := inTempDir(t)
+	_ = dir
+	_ = (&PluginConfig{}).LoadConfig() // creates the default file
+	var cfg PluginConfig
+	if err := cfg.LoadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.InsightsEnabled {
+		t.Fatal("insights must be off by default: nothing may be requested until the user turns it on")
+	}
+	if s := cfg.InsightsSettings(); s.Enabled || s.URL != "http://127.0.0.1:6060/metrics" || s.Refresh.Seconds() != 30 {
+		t.Fatalf("defaults: %+v", s)
+	}
+	bad := map[string]func(c *PluginConfig){
+		"url":     func(c *PluginConfig) { c.InsightsURL = "file:///etc/passwd" },
+		"refresh": func(c *PluginConfig) { c.InsightsRefresh = "1s" },
+		"section": func(c *PluginConfig) { c.InsightsSections = []string{"decisions", "bogus"} },
+	}
+	for name, mut := range bad {
+		c := cfg.Clone()
+		mut(c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: invalid value accepted", name)
+		}
+	}
+	ok := cfg.Clone()
+	ok.InsightsEnabled, ok.InsightsSections = true, []string{"alerts", "capi"}
+	if err := ok.Save(); err != nil {
+		t.Fatal(err)
+	}
+	var back PluginConfig
+	if err := back.LoadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	s := back.InsightsSettings()
+	if !s.Enabled || !s.Has("alerts") || !s.Has("capi") || s.Has("decisions") {
+		t.Fatalf("round trip: %+v", s)
+	}
+	// Clone must not share the sections slice.
+	c2 := back.Clone()
+	c2.InsightsSections[0] = "info"
+	if back.InsightsSections[0] == "info" {
+		t.Fatal("Clone shares InsightsSections")
+	}
+}

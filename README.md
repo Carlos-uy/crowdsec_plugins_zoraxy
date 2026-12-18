@@ -30,6 +30,10 @@ CrowdSec integration for the [Zoraxy](https://zoraxy.aroz.org/) reverse proxy: e
 - **Custom block page** with `{{IP}}`, `{{HOST}}`, `{{SCENARIO}}`, `{{TIME}}` and a live preview.
 - Modern, theme-aware design (light and dark) that adapts to phones: tables slide sideways instead of squeezing the text.
 
+**Data straight from CrowdSec (optional, off by default)**
+
+- **CrowdSec insights** panel read from CrowdSec's own Prometheus metrics: active decisions, alerts, scenarios that triggered, Local API bouncers and machines, and the last community blocklist pull. Every section can be switched on or off (see [CrowdSec insights](#crowdsec-insights-optional)).
+
 **CrowdSec options**
 
 - Filter by `origins`, TLS towards the Local API, configurable refresh interval.
@@ -55,6 +59,10 @@ The bouncer uses CrowdSec's decision stream mode. It keeps the active IP and CID
 | Check an IP | Block page |
 | --- | --- |
 | ![Check an IP](assets/panel-check.png) | ![Block page](assets/panel-blockpage.png) |
+
+| CrowdSec insights | Insights settings |
+| --- | --- |
+| ![CrowdSec insights](assets/insights-dark.png) | ![Insights settings](assets/insights-config.png) |
 
 | Light mode | On a phone |
 | --- | --- |
@@ -104,14 +112,14 @@ Then, copy the link to the latest binary from the [releases page](https://github
 ```bash
 cd /opt/zoraxy/plugins/zoraxycrowdsecbouncerplus
 # wget <LINK_TO_LATEST_BINARY>
-wget https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/download/v1.3.6/zoraxycrowdsecbouncerplus_linux_amd64 -O zoraxycrowdsecbouncerplus
+wget https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/download/v1.4.0/zoraxycrowdsecbouncerplus_linux_amd64 -O zoraxycrowdsecbouncerplus
 chmod +x zoraxycrowdsecbouncerplus
 ```
 
 Do the same for the `config.yaml` file:
 
 ```bash
-wget https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/download/v1.3.6/config.yaml
+wget https://github.com/Carlos-uy/crowdsec_plugins_zoraxy/releases/download/v1.4.0/config.yaml
 ```
 
 ### From Source
@@ -178,6 +186,30 @@ because it holds the API key). The release also ships a commented sample `config
   comes from Cloudflare's published ranges.
 - **Behind another proxy (nginx, a load balancer…):** list its address in `trusted_proxies` (or configure Zoraxy's own trusted-proxy
   setting, 3.3.5+), and make sure it overwrites `X-Forwarded-For` instead of passing the visitor's value through.
+
+### CrowdSec insights (optional)
+
+The plugin can show data that comes straight from CrowdSec instead of numbers it counts itself. It reads CrowdSec's Prometheus endpoint, which CrowdSec exposes on `http://127.0.0.1:6060/metrics` by default (the `prometheus` section of CrowdSec's `config.yaml`; its `level` must be `full`, the default, for decisions and alerts).
+
+It is **off by default**; nothing is requested until you turn it on in the UI (Configuration > CrowdSec insights) or in `config.yaml`:
+
+```yaml
+insights_enabled: true
+insights_metrics_url: http://127.0.0.1:6060/metrics
+insights_refresh: 30s          # at least 5s
+insights_sections: []          # empty = all; or pick from the list below
+```
+
+| Section | Shows | CrowdSec metric |
+|---|---|---|
+| `decisions` | active decisions by origin, action and scenario | `cs_active_decisions` |
+| `alerts` | local alerts by scenario | `cs_alerts` |
+| `scenarios` | scenarios that triggered most | `cs_bucket_overflowed_total` |
+| `lapi` | bouncers and machines seen by the Local API, requests, last heartbeat | `cs_lapi_bouncer_requests_total`, `cs_lapi_decisions_ok_total`, `cs_lapi_decisions_ko_total`, `cs_machines_last_heartbeat_timestamp` |
+| `capi` | when the community blocklist was last pulled, and Central API errors | `cs_capi_last_pull_timestamp`, `cs_capi_errors_total` |
+| `info` | CrowdSec's own info labels | `cs_info` |
+
+The plugin must be able to reach that address. If CrowdSec runs in Docker, publish the port or point `insights_metrics_url` at the container, and set `listen_addr` in CrowdSec's `prometheus` section so it listens on an address the plugin can reach. It is read-only: one request per interval, in the background, never in the path of a visitor's request. CrowdSec only exposes totals, so this panel has no per-address lists, and its counters restart when CrowdSec restarts.
 
 ### Files the plugin creates next to its binary
 

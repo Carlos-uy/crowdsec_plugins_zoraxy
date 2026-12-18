@@ -164,3 +164,30 @@ func TestBlockPageEndpoint(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+func TestInsightsSettingsAndStatus(t *testing.T) {
+	s, h := newServer(t)
+	var st StatusResponse
+	rec := do(h, http.MethodGet, "/api/status", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Config.InsightsEnabled || st.Insights == nil || st.Insights.Enabled {
+		t.Fatalf("insights must start off: %+v", st.Config)
+	}
+	for _, body := range []string{`{"insights_metrics_url":"ftp://x"}`, `{"insights_refresh":"1s"}`, `{"insights_sections":["nope"]}`} {
+		if rec := do(h, http.MethodPost, "/api/config", body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s accepted: %d", body, rec.Code)
+		}
+	}
+	if rec := do(h, http.MethodPost, "/api/config", `{"insights_enabled":true,"insights_sections":["alerts"],"insights_refresh":"10s"}`); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	c := s.Manager.Config()
+	if !c.InsightsEnabled || len(c.InsightsSections) != 1 || c.InsightsRefresh != "10s" {
+		t.Fatalf("not applied: %+v", c)
+	}
+	if v := viewOf(c); !v.InsightsEnabled || v.InsightsSections[0] != "alerts" {
+		t.Fatalf("view: %+v", v)
+	}
+}

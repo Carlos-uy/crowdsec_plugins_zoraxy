@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.0 (Plus line)
+
+* New optional feature **CrowdSec insights**: the plugin reads CrowdSec's own Prometheus metrics endpoint (the `prometheus` section of CrowdSec's `config.yaml`, default `http://127.0.0.1:6060/metrics`) and shows genuine CrowdSec data in a new panel: active decisions by origin, action and scenario; alerts; the scenarios that triggered most; the bouncers and machines the Local API sees (requests, heartbeat); and when the Central API (community blocklist) was last pulled, with its errors.
+* Off by default. Settings `insights_enabled`, `insights_metrics_url`, `insights_refresh` (at least 5s, default 30s) and `insights_sections` (`decisions`, `alerts`, `scenarios`, `lapi`, `capi`, `info`; empty = all), editable in the UI (Configuration > CrowdSec insights) or in `config.yaml`. Each section can be switched on or off on its own. While it is off nothing is requested.
+* Read-only and outside the request path: one GET per interval in its own goroutine, 5 s timeout, 8 MiB cap, redirects are not followed, and error messages never include the configured address. CrowdSec exposes totals, not per-address data.
+* If CrowdSec's metrics level is `aggregated` or a counter has not appeared yet, the panel says which sections have no data instead of showing zeros.
+
 ## Plus line
 
 * Repository created as a copy of the stable fork at v1.3.6, with its own plugin ID, name, binary name (`zoraxycrowdsecbouncerplus`) and bouncer type so it can be installed alongside the stable plugin. No functional changes yet.

@@ -15,6 +15,7 @@ import (
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/bouncer"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/info"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/insights"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/update"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/zoraxy_plugin"
 	"github.com/sirupsen/logrus"
@@ -51,6 +52,10 @@ type ConfigView struct {
 	LAPICertPath           string   `json:"lapi_cert_path"`
 	LAPIKeyPath            string   `json:"lapi_key_path"`
 	LAPIInsecureSkipVerify bool     `json:"lapi_insecure_skip_verify"`
+	InsightsEnabled        bool     `json:"insights_enabled"`
+	InsightsURL            string   `json:"insights_metrics_url"`
+	InsightsRefresh        string   `json:"insights_refresh"`
+	InsightsSections       []string `json:"insights_sections"`
 }
 
 // ConfigUpdate is what the UI sends. A missing field stays unchanged; api_key "" keeps the
@@ -71,6 +76,10 @@ type ConfigUpdate struct {
 	LAPICertPath           *string   `json:"lapi_cert_path"`
 	LAPIKeyPath            *string   `json:"lapi_key_path"`
 	LAPIInsecureSkipVerify *bool     `json:"lapi_insecure_skip_verify"`
+	InsightsEnabled        *bool     `json:"insights_enabled"`
+	InsightsURL            *string   `json:"insights_metrics_url"`
+	InsightsRefresh        *string   `json:"insights_refresh"`
+	InsightsSections       *[]string `json:"insights_sections"`
 }
 
 func viewOf(c *config.PluginConfig) ConfigView {
@@ -83,6 +92,8 @@ func viewOf(c *config.PluginConfig) ConfigView {
 		BlockMode: c.BlockMode, BlockPageFile: c.BlockPageFile, Origins: nonNil(c.Origins),
 		LAPICAPath: c.LAPICAPath, LAPICertPath: c.LAPICertPath, LAPIKeyPath: c.LAPIKeyPath,
 		LAPIInsecureSkipVerify: c.LAPIInsecureSkipVerify,
+		InsightsEnabled:        c.InsightsEnabled, InsightsURL: c.InsightsURL, InsightsRefresh: c.InsightsRefresh,
+		InsightsSections: nonNil(c.InsightsSections),
 	}
 }
 
@@ -129,6 +140,14 @@ func (u ConfigUpdate) Apply(base *config.PluginConfig) *config.PluginConfig {
 	if u.LAPIInsecureSkipVerify != nil {
 		c.LAPIInsecureSkipVerify = *u.LAPIInsecureSkipVerify
 	}
+	if u.InsightsEnabled != nil {
+		c.InsightsEnabled = *u.InsightsEnabled
+	}
+	set(&c.InsightsURL, u.InsightsURL)
+	set(&c.InsightsRefresh, u.InsightsRefresh)
+	if u.InsightsSections != nil {
+		c.InsightsSections = *u.InsightsSections
+	}
 	return c
 }
 
@@ -169,14 +188,15 @@ func get(h http.HandlerFunc) http.HandlerFunc {
 // StatusResponse is what /api/status returns.
 type StatusResponse struct {
 	bouncer.Status
-	Version   string            `json:"version"`
-	BlockPage blockpage.Info    `json:"blockPage"`
-	Config    ConfigView        `json:"config"`
-	Hosts     any               `json:"allowHosts"`
-	Allowlist []string          `json:"allowlist"`
-	Stats     any               `json:"stats"`
-	Update    *UpdateInfo       `json:"update,omitempty"`
-	Extra     map[string]string `json:"extra,omitempty"`
+	Version   string             `json:"version"`
+	BlockPage blockpage.Info     `json:"blockPage"`
+	Config    ConfigView         `json:"config"`
+	Hosts     any                `json:"allowHosts"`
+	Allowlist []string           `json:"allowlist"`
+	Stats     any                `json:"stats"`
+	Insights  *insights.Snapshot `json:"insights"`
+	Update    *UpdateInfo        `json:"update,omitempty"`
+	Extra     map[string]string  `json:"extra,omitempty"`
 }
 
 // UpdateInfo is the result of the (cached) version check.
@@ -198,6 +218,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Hosts:     m.Allow.Hosts(),
 		Allowlist: nonNil(m.Allow.Entries()),
 		Stats:     snap,
+		Insights:  m.Insights.Snapshot(),
 	})
 }
 

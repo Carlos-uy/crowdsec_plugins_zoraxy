@@ -21,6 +21,7 @@ import (
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/decisions"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/info"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/insights"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/metrics"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/stats"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/update"
@@ -45,11 +46,12 @@ type Manager struct {
 	dataDir string
 	zoraxy  string
 
-	Stats   *stats.Store
-	Allow   *allowlist.List
-	Page    *blockpage.Page
-	Metrics *metrics.MetricsHandler
-	Updates *update.Checker
+	Stats    *stats.Store
+	Allow    *allowlist.List
+	Page     *blockpage.Page
+	Metrics  *metrics.MetricsHandler
+	Insights *insights.Collector
+	Updates  *update.Checker
 
 	cfg      atomic.Pointer[config.PluginConfig]
 	resolver atomic.Pointer[clientip.Resolver]
@@ -82,6 +84,7 @@ func New(o Options) (*Manager, error) {
 	}
 	m.Page = blockpage.New(o.DataDir, func() string { return m.Config().BlockPageFile }, logf)
 	m.Metrics = metrics.NewMetricsHandler(o.Logger)
+	m.Insights = insights.New()
 	m.Updates = update.NewChecker(info.PLUGIN_REPO)
 	m.cache.Store(decisions.NewCache())
 	m.state.Store(&state{Since: time.Now()})
@@ -157,6 +160,7 @@ func (m *Manager) Start(ctx context.Context) {
 	go m.Stats.Run(ctx)
 	go m.Allow.Run(ctx)
 	go m.probeLoop(ctx)
+	go m.Insights.Run(ctx, func() insights.Settings { return m.Config().InsightsSettings() })
 	if m.state.Load().Error == "" {
 		m.connectLocked(m.Config())
 	}
@@ -179,6 +183,7 @@ func (m *Manager) Apply(next *config.PluginConfig) error {
 	}
 	prev := m.Config()
 	m.install(next)
+	m.Insights.Poke()
 	select {
 	case m.probeNow <- struct{}{}:
 	default:

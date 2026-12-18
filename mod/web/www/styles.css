@@ -83,3 +83,6 @@ details summary { cursor: pointer; margin: .4em 0; opacity: .85; }
 .btn-row { display: flex; flex-wrap: wrap; gap: .6em; }
 .btn-row .ui.button { margin: 0; }
 #app .ui.action.input .button { margin: 0; }
+
+.ins-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .5em 1.2em; margin-top: .4em; }
+#insights-panel .cards { margin-bottom: 1em; }

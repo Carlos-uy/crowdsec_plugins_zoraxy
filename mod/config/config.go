@@ -14,6 +14,7 @@ import (
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/blockpage"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/clientip"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/info"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/insights"
 	"github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v2"
 )
@@ -65,6 +66,16 @@ type PluginConfig struct {
 	LAPIKeyPath            string `yaml:"lapi_key_path"`
 	LAPIInsecureSkipVerify bool   `yaml:"lapi_insecure_skip_verify"`
 
+	// Insights reads CrowdSec's own Prometheus metrics endpoint and shows the data in the UI.
+	// Off by default: nothing is requested until it is enabled.
+	InsightsEnabled bool `yaml:"insights_enabled"`
+	// InsightsURL is that endpoint (CrowdSec's prometheus section; default http://127.0.0.1:6060/metrics).
+	InsightsURL string `yaml:"insights_metrics_url"`
+	// InsightsRefresh is how often it is read (at least 5s).
+	InsightsRefresh string `yaml:"insights_refresh"`
+	// InsightsSections limits what is shown (decisions, alerts, scenarios, lapi, capi, info). Empty = all.
+	InsightsSections []string `yaml:"insights_sections"`
+
 	LogLevel logrus.Level `yaml:"-"`
 }
 
@@ -73,6 +84,7 @@ func (p *PluginConfig) Clone() *PluginConfig {
 	c := *p
 	c.TrustedProxies = slices.Clone(p.TrustedProxies)
 	c.Origins = slices.Clone(p.Origins)
+	c.InsightsSections = slices.Clone(p.InsightsSections)
 	if p.AllowPrivateIPs != nil {
 		v := *p.AllowPrivateIPs
 		c.AllowPrivateIPs = &v
@@ -132,6 +144,13 @@ func (p *PluginConfig) PostProcess() error {
 	if p.BlockMode == "" {
 		p.BlockMode = BlockModeCapture
 	}
+	if p.InsightsURL = strings.TrimSpace(p.InsightsURL); p.InsightsURL == "" {
+		p.InsightsURL = insights.DefaultURL
+	}
+	if p.InsightsRefresh = strings.TrimSpace(p.InsightsRefresh); p.InsightsRefresh == "" {
+		p.InsightsRefresh = insights.DefaultRefresh
+	}
+	p.InsightsSections = cleanList(p.InsightsSections)
 	p.AgentUrl = strings.TrimSpace(p.AgentUrl)
 	p.BlockPageFile = strings.TrimSpace(p.BlockPageFile)
 	p.TrustedProxies = cleanList(p.TrustedProxies)
@@ -180,6 +199,17 @@ func (p *PluginConfig) Validate() error {
 			errs = append(errs, fmt.Errorf("origins: %q must not contain spaces or commas", o))
 		}
 	}
+	if err := insights.ValidateURL(p.InsightsURL); err != nil {
+		errs = append(errs, fmt.Errorf("insights_metrics_url: %w", err))
+	}
+	if d, err := time.ParseDuration(p.InsightsRefresh); err != nil || d < insights.MinRefresh {
+		errs = append(errs, fmt.Errorf("insights_refresh must be a duration of at least %s, like 30s (got %q)", insights.MinRefresh, p.InsightsRefresh))
+	}
+	for _, sec := range p.InsightsSections {
+		if !insights.ValidSection(sec) {
+			errs = append(errs, fmt.Errorf("insights_sections: unknown section %q (use %s)", sec, strings.Join(insights.AllSections, ", ")))
+		}
+	}
 	if (p.LAPICertPath == "") != (p.LAPIKeyPath == "") {
 		errs = append(errs, errors.New("lapi_cert_path and lapi_key_path must be set together"))
 	}
@@ -192,6 +222,15 @@ func (p *PluginConfig) Validate() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// InsightsSettings is the configuration of the metrics reader.
+func (p *PluginConfig) InsightsSettings() insights.Settings {
+	d, err := time.ParseDuration(p.InsightsRefresh)
+	if err != nil || d < insights.MinRefresh {
+		d, _ = time.ParseDuration(insights.DefaultRefresh)
+	}
+	return insights.Settings{Enabled: p.InsightsEnabled, URL: p.InsightsURL, Refresh: d, Sections: p.InsightsSections}
 }
 
 // LAPIChanged reports whether the settings that need a new connection to CrowdSec differ.
@@ -249,6 +288,9 @@ func (p *PluginConfig) Render() []byte {
 	w("TLS towards the CrowdSec Local API (optional).",
 		yamlLine("lapi_ca_cert_path", p.LAPICAPath), yamlLine("lapi_cert_path", p.LAPICertPath),
 		yamlLine("lapi_key_path", p.LAPIKeyPath), yamlLine("lapi_insecure_skip_verify", p.LAPIInsecureSkipVerify))
+	w("CrowdSec insights (optional): show CrowdSec's own numbers in the UI (active decisions, alerts, scenarios,\nLocal API clients, Central API). The plugin reads CrowdSec's Prometheus endpoint (the prometheus section of\nCrowdSec's config.yaml; default http://127.0.0.1:6060/metrics). Off by default; nothing is requested while off.\ninsights_sections: decisions, alerts, scenarios, lapi, capi, info (empty = all).",
+		yamlLine("insights_enabled", p.InsightsEnabled), yamlLine("insights_metrics_url", p.InsightsURL),
+		yamlLine("insights_refresh", p.InsightsRefresh), yamlLine("insights_sections", nonNil(p.InsightsSections)))
 	return []byte(b.String())
 }
 

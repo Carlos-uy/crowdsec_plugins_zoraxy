@@ -47,6 +47,12 @@
     </div>
   </section>
 
+  <section class="panel" id="insights-panel" style="display:none">
+    <h2>CrowdSec insights</h2>
+    <p class="hint" id="ins-hint"></p>
+    <div id="ins-body"></div>
+  </section>
+
   <section class="panel">
     <h2>Recent blocks</h2>
     <p class="hint">Last 100 blocked requests (kept in <code>stats.json</code> across restarts).</p>
@@ -114,6 +120,27 @@
       <div class="field"><div class="ui checkbox"><input type="checkbox" id="f-is_proxied_behind_cloudflare"><label>Behind Cloudflare</label></div></div>
       <div class="field"><div class="ui checkbox"><input type="checkbox" id="f-allow_private_ips"><label>Never block private networks</label></div></div>
     </div>
+    <details id="ins-cfg">
+      <summary>CrowdSec insights (data read from CrowdSec's own metrics)</summary>
+      <p class="hint" style="margin-top:.7em">Shows CrowdSec's real numbers in a panel above. The plugin reads CrowdSec's Prometheus endpoint
+        (the <code>prometheus</code> section of CrowdSec's <code>config.yaml</code>) once every interval, only while this is on. Nothing is requested when it is off.
+        The metrics level must be <code>full</code> (the default) for decisions and alerts.</p>
+      <div class="field"><div class="ui checkbox"><input type="checkbox" id="f-insights_enabled"><label>Show CrowdSec insights</label></div></div>
+      <div class="two fields">
+        <div class="field"><label>Metrics address</label><input id="f-insights_metrics_url" placeholder="http://127.0.0.1:6060/metrics"></div>
+        <div class="field"><label>Read every</label><input id="f-insights_refresh" placeholder="30s"></div>
+      </div>
+      <div class="field"><label>What to show</label>
+        <div class="ins-sections">
+          <div class="ui checkbox"><input type="checkbox" data-sec="decisions"><label>Active decisions (origin, action, scenario)</label></div>
+          <div class="ui checkbox"><input type="checkbox" data-sec="alerts"><label>Alerts</label></div>
+          <div class="ui checkbox"><input type="checkbox" data-sec="scenarios"><label>Scenarios that triggered</label></div>
+          <div class="ui checkbox"><input type="checkbox" data-sec="lapi"><label>Local API (bouncers and machines)</label></div>
+          <div class="ui checkbox"><input type="checkbox" data-sec="capi"><label>Central API (community blocklist)</label></div>
+          <div class="ui checkbox"><input type="checkbox" data-sec="info"><label>CrowdSec info</label></div>
+        </div>
+      </div>
+    </details>
     <details>
       <summary>TLS towards the Local API</summary>
       <div class="three fields" style="margin-top:.7em">
@@ -202,11 +229,76 @@ function fillForm(c) {
     $('f-' + k).checked = !!c[k];
   $('f-trusted_proxies').value = (c.trusted_proxies || []).join('\n');
   $('f-origins').value = (c.origins || []).join('\n');
+  $('f-insights_enabled').checked = !!c.insights_enabled;
+  $('f-insights_metrics_url').value = c.insights_metrics_url || '';
+  $('f-insights_refresh').value = c.insights_refresh || '';
+  const chosen = c.insights_sections || [];
+  document.querySelectorAll('[data-sec]').forEach(i => { i.checked = !chosen.length || chosen.indexOf(i.dataset.sec) >= 0; });
   $('f-api_key').value = '';
   $('key-note').textContent = c.api_key_from_env
     ? '(taken from the ' + c.api_key_env_name + ' environment variable)'
     : (c.api_key_set ? '(set)' : '(not set)');
   $('f-api_key').disabled = !!c.api_key_from_env;
+}
+
+const dur = sec => {
+  if (sec == null || sec < 0) return 'never';
+  if (sec < 60) return sec + ' s ago';
+  if (sec < 3600) return Math.round(sec / 60) + ' min ago';
+  if (sec < 86400) return Math.round(sec / 3600) + ' h ago';
+  return Math.round(sec / 86400) + ' d ago';
+};
+const asBars = l => bars((l || []).map(x => ({ name: x.name, count: x.value })), 0);
+const SEC_NAMES = { decisions: 'active decisions', alerts: 'alerts', scenarios: 'scenarios', lapi: 'Local API', capi: 'Central API', info: 'info' };
+
+function clientTable(list, cols) {
+  if (!list || !list.length) return '<div class="hint">No data yet</div>';
+  return '<div class="table-wrap"><table class="tbl mid"><thead><tr>' + cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(c.h) + '</th>').join('') +
+    '</tr></thead><tbody>' + list.map(r => '<tr>' + cols.map(c => '<td' + (c.num ? ' class="num"' : '') + '>' + c.f(r) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+}
+
+function renderInsights(s) {
+  const panel = $('insights-panel');
+  const cfg = s.config || {};
+  if (!cfg.insights_enabled) { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  const n = s.insights || {};
+  const body = $('ins-body');
+  if (n.error) {
+    $('ins-hint').textContent = '';
+    body.innerHTML = '<div class="ui warning message"><b>Cannot read CrowdSec metrics:</b> ' + esc(n.error) +
+      '<br>Check the metrics address in Configuration, and that CrowdSec has <code>prometheus: enabled: true</code> and a reachable <code>listen_addr</code>.</div>';
+    return;
+  }
+  if (!n.enabled) { $('ins-hint').textContent = 'Waiting for the first reading…'; body.innerHTML = ''; return; }
+  $('ins-hint').textContent = 'Read directly from CrowdSec ' + ago(n.updatedAt) + ', every ' + cfg.insights_refresh + '. CrowdSec exposes totals only, not the addresses.';
+  let h = '<div class="cards">';
+  if (n.decisions) h += card(fmt(n.decisions.total), 'Decisions (CrowdSec)', 'blue');
+  if (n.alerts) h += card(fmt(n.alerts.total), 'Alerts (local)', 'amber');
+  if (n.scenarios) h += card(fmt(n.scenarios.overflowed), 'Scenario overflows', 'red');
+  if (n.capi) h += card(dur(n.capi.ageSeconds), 'Community list pulled', 'green');
+  h += '</div>';
+  const cols = [];
+  if (n.decisions) cols.push('<div><h3>Decisions by origin</h3>' + asBars(n.decisions.byOrigin) + '</div>',
+    '<div><h3>Decisions by action</h3>' + asBars(n.decisions.byAction) + '</div>',
+    '<div><h3>Decisions by scenario</h3>' + asBars(n.decisions.byReason) + '</div>');
+  if (n.alerts) cols.push('<div><h3>Alerts by scenario</h3>' + asBars(n.alerts.byReason) + '</div>');
+  if (n.scenarios) cols.push('<div><h3>Most triggered scenarios</h3>' + asBars(n.scenarios.topOverflowed) + '</div>');
+  if (n.capi) cols.push('<div><h3>Central API errors</h3>' + (n.capi.errors && n.capi.errors.some(e => e.value) ? asBars(n.capi.errors) : '<div class="hint">None since CrowdSec started</div>') + '</div>');
+  if (cols.length) h += '<div class="two-col inner">' + cols.join('') + '</div>';
+  if (n.lapi) {
+    h += '<h3 style="margin-top:1.2em">Bouncers talking to the Local API</h3>' + clientTable(n.lapi.bouncers, [
+      { h: 'Bouncer', f: r => esc(r.name) }, { h: 'Requests', num: 1, f: r => fmt(r.requests) },
+      { h: 'Direct decision queries', num: 1, f: r => (r.decisionsOk || r.decisionsKo) ? fmt((r.decisionsOk || 0) + (r.decisionsKo || 0)) : '–' }]);
+    h += '<h3 style="margin-top:1.2em">Machines (heartbeat)</h3>' + clientTable(n.lapi.machines, [
+      { h: 'Machine', f: r => esc(r.name) }, { h: 'Last heartbeat', num: 1, f: r => esc(dur(r.ageSeconds)) }]);
+  }
+  if (n.info && n.info.labels && Object.keys(n.info.labels).length)
+    h += '<p class="hint" style="margin-top:1em">CrowdSec: ' + Object.keys(n.info.labels).map(k => esc(k) + ' ' + esc(n.info.labels[k])).join(' · ') + '</p>';
+  if (n.missing && n.missing.length)
+    h += '<div class="ui small message">No data for: ' + esc(n.missing.map(x => SEC_NAMES[x] || x).join(', ')) +
+      '. CrowdSec only exposes it at metrics level <code>full</code>, and some counters appear after the first event.</div>';
+  body.innerHTML = h;
 }
 
 function render(s) {
@@ -275,6 +367,7 @@ function render(s) {
     return '<tr><td>' + esc(e) + '</td><td>' + info + '</td><td class="act"><button class="ui mini button" data-rm="' + esc(e) + '">Remove</button></td></tr>';
   }).join('') || '<tr><td colspan="3" class="empty">The allowlist is empty.</td></tr>';
 
+  renderInsights(s);
   $('bp-info').textContent = s.blockPage ? 'In use: ' + s.blockPage.source + (s.blockPage.path ? ' – ' + s.blockPage.path : '') : '';
   if (!formLoaded) { fillForm(s.config); formLoaded = true; }
   else { $('key-note').textContent = s.config.api_key_from_env ? '(taken from the ' + s.config.api_key_env_name + ' environment variable)' : (s.config.api_key_set ? '(set)' : '(not set)'); }
@@ -320,6 +413,10 @@ $('allow-table').onclick = async e => {
 
 $('cfg-form').onsubmit = async e => {
   e.preventDefault();
+  const boxes = Array.from(document.querySelectorAll('[data-sec]'));
+  const picked = boxes.filter(i => i.checked).map(i => i.dataset.sec);
+  if ($('f-insights_enabled').checked && !picked.length) { flash('Pick at least one insights section, or switch insights off.', false); return; }
+  const secs = picked.length === boxes.length ? [] : picked; // empty = all
   const body = {
     agent_url: $('f-agent_url').value, stream_update_frequency: $('f-stream_update_frequency').value,
     log_level: $('f-log_level').value, block_mode: $('f-block_mode').value, ip_source: $('f-ip_source').value,
@@ -328,6 +425,8 @@ $('cfg-form').onsubmit = async e => {
     allow_private_ips: $('f-allow_private_ips').checked, lapi_ca_cert_path: $('f-lapi_ca_cert_path').value,
     lapi_cert_path: $('f-lapi_cert_path').value, lapi_key_path: $('f-lapi_key_path').value,
     lapi_insecure_skip_verify: $('f-lapi_insecure_skip_verify').checked,
+    insights_enabled: $('f-insights_enabled').checked, insights_metrics_url: $('f-insights_metrics_url').value,
+    insights_refresh: $('f-insights_refresh').value, insights_sections: secs,
   };
   if (!$('f-api_key').disabled && $('f-api_key').value.trim()) body.api_key = $('f-api_key').value;
   try {
