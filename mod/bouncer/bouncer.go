@@ -132,6 +132,7 @@ func (m *Manager) install(cfg *config.PluginConfig) {
 			c.Restore(appsec.Counters{Checked: saved.Checked, Allowed: saved.Allowed, Blocked: saved.Blocked,
 				Failures: saved.Failures, Skipped: saved.Skipped, Nanos: saved.Nanos, Timed: saved.Timed})
 		}
+		c.Floor(appsec.Counters{Checked: cfg.AppSecBaselineChecked, Blocked: cfg.AppSecBaselineBlocked})
 		m.appsec.Store(c)
 		m.logger.Infof("AppSec is on: requests without a ban are also checked by %s (timeout %s, on failure: %s)",
 			appsec.Redact(cfg.AppSecURL), cfg.AppSecTimeout, cfg.AppSecOnFailure)
@@ -191,6 +192,7 @@ func (m *Manager) Start(ctx context.Context) {
 	go m.Allow.Run(ctx)
 	go m.probeLoop(ctx)
 	go m.Insights.Run(ctx, func() insights.Settings { return m.Config().InsightsSettings() })
+	go m.appsecFloorLoop(ctx)
 	if m.state.Load().Error == "" {
 		m.connectLocked(m.Config())
 	}
@@ -369,4 +371,24 @@ func deref(s *string) string {
 // Exempt tells whether addr must not be blocked, and why.
 func (m *Manager) Exempt(addr netip.Addr) string {
 	return m.Allow.Reason(addr, m.Config().PrivateAllowed())
+}
+
+// appsecFloorLoop keeps the AppSec "checked" total from falling below what CrowdSec itself reports
+// (cs_appsec_reqs_total, read by the insights collector). It only ever raises the total.
+func (m *Manager) appsecFloorLoop(ctx context.Context) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c := m.AppSec()
+			snap := m.Insights.Snapshot()
+			if c == nil || snap == nil || snap.Overview == nil || snap.Overview.AppSecRequests <= 0 {
+				continue
+			}
+			c.Floor(appsec.Counters{Checked: snap.Overview.AppSecRequests})
+		}
+	}
 }

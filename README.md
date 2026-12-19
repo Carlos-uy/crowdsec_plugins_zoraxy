@@ -184,6 +184,7 @@ The settings live in `config.yaml` next to the plugin (created with mode `0600` 
 | `appsec_url` | `http://127.0.0.1:7422` | AppSec `listen_addr` from CrowdSec's acquisition file. Only read when `appsec_enabled` is on. |
 | `appsec_timeout` | `500ms` | How long one AppSec answer may take (`50ms` to `10s`). |
 | `appsec_on_failure` | `allow` | `allow` lets the request through when AppSec cannot answer; `block` treats it as blocked. |
+| `appsec_baseline_checked`, `appsec_baseline_blocked` | `0` | Optional calibration of the AppSec panel totals: at start each total becomes the larger of the plugin's count and this value (restarting never adds it twice). `0` = off. |
 | `log_level` | `warning` | `trace`, `debug`, `info`, `warning`, `error`. |
 | `is_proxied_behind_cloudflare` | `true` | Believe `CF-Connecting-IP` when the connection comes from Cloudflare's ranges. |
 | `ip_source` | `auto` | `auto`: the address Zoraxy resolved, else the direct peer plus headers of trusted proxies. `zoraxy`: only Zoraxy's address. `headers`: ignore Zoraxy's address. |

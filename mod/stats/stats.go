@@ -94,7 +94,8 @@ type Store struct {
 	next      int
 	dirty     bool
 
-	savedAppSec AppSec // what the file held (or was recovered from the recent blocks)
+	wmu         sync.Mutex // one Flush at a time: a second caller waits until the file is written
+	savedAppSec AppSec     // what the file held (or was recovered from the recent blocks)
 	hasAppSec   bool
 	appsecSrc   func() (AppSec, bool)
 }
@@ -322,6 +323,8 @@ func (s *Store) Flush() error {
 	if s.path == "" {
 		return nil
 	}
+	s.wmu.Lock() // the process may exit right after Flush returns, so it must not return before the write ends
+	defer s.wmu.Unlock()
 	s.mu.Lock()
 	if !s.dirty {
 		s.mu.Unlock()

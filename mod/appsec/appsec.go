@@ -345,3 +345,29 @@ func Redact(raw string) string {
 	u.User, u.RawQuery, u.Fragment = nil, "", ""
 	return u.String()
 }
+
+// raise lifts v to at least min and returns how much it grew.
+func raise(v *atomic.Int64, min int64) int64 {
+	for {
+		cur := v.Load()
+		if cur >= min {
+			return 0
+		}
+		if v.CompareAndSwap(cur, min) {
+			return min - cur
+		}
+	}
+}
+
+// Floor makes the checked and blocked totals at least k.Checked and k.Blocked (a calibration, not an
+// addition: repeating it changes nothing). Requests that were not blocked count as allowed.
+func (c *Client) Floor(k Counters) {
+	dBlocked := raise(&c.blocked, k.Blocked)
+	dChecked := raise(&c.checked, k.Checked)
+	if dChecked < dBlocked { // blocked requests were checked too
+		dChecked += raise(&c.checked, c.checked.Load()+dBlocked-dChecked)
+	}
+	if d := dChecked - dBlocked; d > 0 {
+		c.allowed.Add(d)
+	}
+}

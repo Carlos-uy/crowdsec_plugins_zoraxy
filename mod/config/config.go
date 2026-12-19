@@ -89,6 +89,10 @@ type PluginConfig struct {
 	AppSecTimeout string `yaml:"appsec_timeout"`
 	// AppSecOnFailure is what happens when AppSec cannot answer: "allow" (default) or "block".
 	AppSecOnFailure string `yaml:"appsec_on_failure"`
+	// AppSecBaselineChecked and AppSecBaselineBlocked calibrate the AppSec totals shown in the UI: at
+	// start each total becomes the larger of what the plugin counted and this value (0 = no calibration).
+	AppSecBaselineChecked int64 `yaml:"appsec_baseline_checked"`
+	AppSecBaselineBlocked int64 `yaml:"appsec_baseline_blocked"`
 
 	LogLevel logrus.Level `yaml:"-"`
 }
@@ -247,6 +251,9 @@ func (p *PluginConfig) Validate() error {
 		if d, err := time.ParseDuration(p.AppSecTimeout); err != nil || d < appsec.MinTimeout || d > appsec.MaxTimeout {
 			errs = append(errs, fmt.Errorf("appsec_timeout must be a duration from %s to %s, like 500ms (got %q)", appsec.MinTimeout, appsec.MaxTimeout, p.AppSecTimeout))
 		}
+		if p.AppSecBaselineChecked < 0 || p.AppSecBaselineBlocked < 0 {
+			errs = append(errs, fmt.Errorf("appsec_baseline_checked and appsec_baseline_blocked cannot be negative"))
+		}
 		if p.AppSecOnFailure != appsec.FailAllow && p.AppSecOnFailure != appsec.FailBlock {
 			errs = append(errs, fmt.Errorf("appsec_on_failure must be %s or %s (got %q)", appsec.FailAllow, appsec.FailBlock, p.AppSecOnFailure))
 		}
@@ -334,9 +341,10 @@ func (p *PluginConfig) Render() []byte {
 	w("CrowdSec insights (optional): show CrowdSec's own numbers in the UI (totals row, active decisions, alerts, scenarios,\nLocal API clients, Central API). The plugin reads CrowdSec's Prometheus endpoint (the prometheus section of\nCrowdSec's config.yaml; default http://127.0.0.1:6060/metrics). Off by default; nothing is requested while off.\ninsights_sections: overview, decisions, alerts, scenarios, lapi, capi, info (empty = all).",
 		yamlLine("insights_enabled", p.InsightsEnabled), yamlLine("insights_metrics_url", p.InsightsURL),
 		yamlLine("insights_refresh", p.InsightsRefresh), yamlLine("insights_sections", nonNil(p.InsightsSections)))
-	w("CrowdSec AppSec / WAF (optional, off by default). When on, every request that has no ban and comes from a\nnon-exempt address is also sent to CrowdSec's AppSec component, and blocked if a rule matches. While off the\nplugin works exactly as without this feature and never contacts AppSec.\nappsec_url: the AppSec listen_addr of CrowdSec's acquisition file (default http://127.0.0.1:7422); it must be\nreachable from Zoraxy, never exposed to the internet. The bouncer key (api_key) is used to authenticate.\nappsec_timeout: 50ms to 10s. appsec_on_failure: allow (let the request through) or block.\nLimits: Zoraxy gives plugins the headers and URL of a request but not its body, so rules that inspect the body\ncannot match, and the challenge (bot detection) action is treated as a block.",
+	w("CrowdSec AppSec / WAF (optional, off by default). When on, every request that has no ban and comes from a\nnon-exempt address is also sent to CrowdSec's AppSec component, and blocked if a rule matches. While off the\nplugin works exactly as without this feature and never contacts AppSec.\nappsec_url: the AppSec listen_addr of CrowdSec's acquisition file (default http://127.0.0.1:7422); it must be\nreachable from Zoraxy, never exposed to the internet. The bouncer key (api_key) is used to authenticate.\nappsec_timeout: 50ms to 10s. appsec_on_failure: allow (let the request through) or block.\nappsec_baseline_checked / appsec_baseline_blocked: optional calibration of the totals in the AppSec panel. At start each total\nbecomes the larger of the plugin's own count and this number (0 = off); restarting never adds it twice.\nLimits: Zoraxy gives plugins the headers and URL of a request but not its body, so rules that inspect the body\ncannot match, and the challenge (bot detection) action is treated as a block.",
 		yamlLine("appsec_enabled", p.AppSecEnabled), yamlLine("appsec_url", p.AppSecURL),
-		yamlLine("appsec_timeout", p.AppSecTimeout), yamlLine("appsec_on_failure", p.AppSecOnFailure))
+		yamlLine("appsec_timeout", p.AppSecTimeout), yamlLine("appsec_on_failure", p.AppSecOnFailure),
+		yamlLine("appsec_baseline_checked", p.AppSecBaselineChecked), yamlLine("appsec_baseline_blocked", p.AppSecBaselineBlocked))
 	return []byte(b.String())
 }
 

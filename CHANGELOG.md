@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.4 (Plus line)
+
+* **Calibrate the AppSec totals.** Two optional settings, `appsec_baseline_checked` and `appsec_baseline_blocked` (default 0 = off), set a starting point for the AppSec panel. At start each total becomes the larger of the plugin's own count and the value you set, so restarting never adds it twice and a lower number never lowers a total. Use it to start from the real number of AppSec blocks your CrowdSec already has (for example from `cscli alerts list`). Blocked requests are also counted as checked.
+* **"Checked" follows CrowdSec's own count.** While insights are on, the plugin raises its checked total to `cs_appsec_reqs_total` when CrowdSec reports more (checked every 30 seconds; it never lowers it). That metric restarts from zero when CrowdSec restarts, and it includes requests from any other client that uses the same AppSec.
+* **Fix: statistics could be lost when the plugin stopped.** Two saves ran at shutdown and the second returned at once while the first was still writing, so the process could exit before `stats.json` was complete. A save now finishes before another one returns.
+* No credentials were added: the plugin still only uses the bouncer key and CrowdSec's metrics.
+
 ## v1.8.3 (Plus line)
 
 * **AppSec totals now survive a restart.** The AppSec panel counters (checked, allowed, blocked, failures, average time) are saved with the other statistics in `stats.json` and restored when the plugin starts. Until now they started from zero every time. They are kept in the file even while AppSec is switched off.

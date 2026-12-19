@@ -245,3 +245,25 @@ func TestAppSecBlocksAreRecoveredFromAnOlderFile(t *testing.T) {
 		t.Fatalf("only the listed appsec blocks can be recovered: %+v %v", got, ok)
 	}
 }
+
+func TestConcurrentFlushReturnsOnlyAfterTheFileIsWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stats.json")
+	s := Open(path, nil)
+	for i := 0; i < 5000; i++ {
+		s.Blocked(Block{IP: fmt.Sprintf("203.0.113.%d", i%200), Host: "a.example.com", Scenario: "x"})
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.Flush()
+			// Whoever returns must find the data on disk (a second caller used to return at once while
+			// the first was still writing, and the process exited before the rename).
+			if got := Open(path, nil).Snapshot(0).BlockedTotal; got != 5000 {
+				t.Errorf("after Flush returned the file holds %d blocks, want 5000", got)
+			}
+		}()
+	}
+	wg.Wait()
+}

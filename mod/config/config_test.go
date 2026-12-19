@@ -372,3 +372,20 @@ func TestAppSecIsOffByDefaultAndCheckedOnlyWhenOn(t *testing.T) {
 		t.Fatal("not written to the file")
 	}
 }
+
+func TestAppSecBaselineMustNotBeNegative(t *testing.T) {
+	c := &PluginConfig{APIKey: "k", AgentUrl: "http://127.0.0.1:8080", AppSecEnabled: true, AppSecBaselineBlocked: -1}
+	if err := c.PostProcess(); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Validate(); err == nil {
+		t.Fatal("a negative baseline was accepted")
+	}
+	c.AppSecBaselineBlocked, c.AppSecBaselineChecked = 24, 3769
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if out := string(c.Render()); !strings.Contains(out, "appsec_baseline_blocked: 24") || !strings.Contains(out, "appsec_baseline_checked: 3769") {
+		t.Fatalf("not written to config.yaml:\n%s", out)
+	}
+}

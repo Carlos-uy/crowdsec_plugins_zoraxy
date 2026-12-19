@@ -192,3 +192,29 @@ func TestRestoreAddsSavedTotals(t *testing.T) {
 		t.Fatalf("%+v", k)
 	}
 }
+
+func TestFloorCalibratesWithoutAddingTwice(t *testing.T) {
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"action":"allow"}`)) })
+	c.Restore(Counters{Checked: 10, Allowed: 8, Blocked: 2})
+	c.Floor(Counters{Checked: 3769, Blocked: 24})
+	s := c.Status()
+	if s.Checked != 3769 || s.Blocked != 24 || s.Allowed != 8+(3769-10)-(24-2) {
+		t.Fatalf("%+v", s)
+	}
+	c.Floor(Counters{Checked: 3769, Blocked: 24}) // same numbers again (a restart): nothing changes
+	if s2 := c.Status(); s2 != s {
+		t.Fatalf("calibration added twice: %+v then %+v", s, s2)
+	}
+	c.Floor(Counters{Checked: 5, Blocked: 1}) // lower numbers never lower the totals
+	if s3 := c.Status(); s3 != s {
+		t.Fatalf("floor lowered the totals: %+v", s3)
+	}
+}
+
+func TestFloorBlockedAlsoRaisesChecked(t *testing.T) {
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"action":"allow"}`)) })
+	c.Floor(Counters{Blocked: 24})
+	if s := c.Status(); s.Blocked != 24 || s.Checked != 24 || s.Allowed != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
