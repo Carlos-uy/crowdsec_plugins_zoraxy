@@ -68,6 +68,10 @@ The bouncer uses CrowdSec's decision stream mode. It keeps the active IP and CID
 | --- | --- |
 | ![CrowdSec insights](assets/insights-dark.png) | ![Insights in the Configuration card](assets/insights-config.png) |
 
+| AppSec (WAF), when enabled |
+| --- |
+| ![AppSec panel](assets/panel-appsec.png) |
+
 | Light mode | On a phone |
 | --- | --- |
 | ![Light mode](assets/overview-light.png) | ![Phone layout](assets/mobile-dark.png) |
