@@ -20,7 +20,7 @@ import (
 
 const (
 	// MaxRecent is how many recent blocks are kept.
-	MaxRecent = 100
+	MaxRecent = 150
 	// MaxHosts limits the distinct host labels. The Host header is chosen by the client, so
 	// without a limit a scanner could create unlimited labels (and unlimited memory use).
 	MaxHosts = 200
@@ -50,6 +50,18 @@ type IPCount struct {
 	Count int64  `json:"count"`
 }
 
+// AppSec holds the counters of the optional AppSec checks, so they survive restarts.
+// Nanos/Timed give the average answer time (Nanos / Timed).
+type AppSec struct {
+	Checked  int64 `json:"checked"`
+	Allowed  int64 `json:"allowed"`
+	Blocked  int64 `json:"blocked"`
+	Failures int64 `json:"failures"`
+	Skipped  int64 `json:"skipped"`
+	Nanos    int64 `json:"nanos"`
+	Timed    int64 `json:"timed"`
+}
+
 // Snapshot is a consistent copy of the counters.
 type Snapshot struct {
 	ProcessedTotal int64            `json:"processed_total"`
@@ -66,6 +78,7 @@ type fileData struct {
 	Blocked   map[string]int64 `json:"blocked"`
 	Recent    []Block          `json:"recent"` // oldest first
 	Top       map[string]int64 `json:"top"`
+	AppSec    *AppSec          `json:"appsec,omitempty"`
 }
 
 // Store holds the counters. It is safe for concurrent use.
@@ -80,6 +93,10 @@ type Store struct {
 	ring      []Block // circular buffer of the last MaxRecent blocks
 	next      int
 	dirty     bool
+
+	savedAppSec AppSec // what the file held (or was recovered from the recent blocks)
+	hasAppSec   bool
+	appsecSrc   func() (AppSec, bool)
 }
 
 // Open creates a Store backed by path ("" keeps everything in memory) and loads saved counters.
@@ -128,7 +145,36 @@ func Open(path string, logf func(string, ...any)) *Store {
 	}
 	s.ring = append(s.ring, f.Recent...)
 	s.next = len(s.ring) % MaxRecent
+	if f.AppSec != nil {
+		s.savedAppSec, s.hasAppSec = *f.AppSec, true
+	} else {
+		// A file from before the AppSec counters were saved: recover the blocks that are still listed.
+		var n int64
+		for _, b := range s.ring {
+			if b.Origin == "appsec" {
+				n++
+			}
+		}
+		if n > 0 {
+			s.savedAppSec, s.hasAppSec = AppSec{Blocked: n}, true
+		}
+	}
 	return s
+}
+
+// SavedAppSec returns the AppSec counters read from the file, if there were any.
+func (s *Store) SavedAppSec() (AppSec, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.savedAppSec, s.hasAppSec
+}
+
+// SetAppSecSource sets where the current AppSec counters come from when saving. The function
+// returns false while AppSec is off; then the values that were loaded are kept as they are.
+func (s *Store) SetAppSecSource(f func() (AppSec, bool)) {
+	s.mu.Lock()
+	s.appsecSrc = f
+	s.mu.Unlock()
 }
 
 // Host turns a raw Host header into a bounded label: lower case, without port, "unknown" when
@@ -296,6 +342,15 @@ func (s *Store) Flush() error {
 			start = s.next
 		}
 		f.Recent = append(f.Recent, s.ring[(start+i)%len(s.ring)])
+	}
+	if s.appsecSrc != nil {
+		if a, ok := s.appsecSrc(); ok {
+			f.AppSec = &a
+		}
+	}
+	if f.AppSec == nil && s.hasAppSec {
+		a := s.savedAppSec
+		f.AppSec = &a
 	}
 	s.dirty = false
 	s.mu.Unlock()

@@ -195,3 +195,53 @@ func TestRunFlushesOnShutdown(t *testing.T) {
 		t.Error("counters were not saved on shutdown")
 	}
 }
+
+func TestAppSecTotalsSurviveARestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stats.json")
+	s := Open(path, nil)
+	if _, ok := s.SavedAppSec(); ok {
+		t.Fatal("a new file has no AppSec totals")
+	}
+	s.SetAppSecSource(func() (AppSec, bool) {
+		return AppSec{Checked: 900, Allowed: 880, Blocked: 20, Failures: 3, Skipped: 1, Nanos: 5e9, Timed: 900}, true
+	})
+	s.Processed("a.example.com")
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := Open(path, nil).SavedAppSec()
+	if !ok || got.Checked != 900 || got.Blocked != 20 || got.Failures != 3 || got.Nanos != 5e9 || got.Timed != 900 {
+		t.Fatalf("%+v %v", got, ok)
+	}
+}
+
+func TestAppSecTotalsAreKeptWhileAppSecIsOff(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stats.json")
+	s := Open(path, nil)
+	s.SetAppSecSource(func() (AppSec, bool) { return AppSec{Checked: 10, Blocked: 2}, true })
+	s.Processed("a.example.com")
+	s.Flush()
+	// Second run with AppSec switched off: the saved totals must not be wiped.
+	s2 := Open(path, nil)
+	s2.SetAppSecSource(func() (AppSec, bool) { return AppSec{}, false })
+	s2.Processed("a.example.com")
+	s2.Flush()
+	if got, ok := Open(path, nil).SavedAppSec(); !ok || got.Checked != 10 || got.Blocked != 2 {
+		t.Fatalf("%+v %v", got, ok)
+	}
+}
+
+func TestAppSecBlocksAreRecoveredFromAnOlderFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stats.json")
+	s := Open(path, nil)
+	s.Blocked(Block{IP: "203.0.113.1", Host: "a.example.com", Scenario: "appsec", Origin: "appsec"})
+	s.Blocked(Block{IP: "203.0.113.2", Host: "a.example.com", Scenario: "appsec", Origin: "appsec"})
+	s.Blocked(Block{IP: "203.0.113.3", Host: "a.example.com", Scenario: "x", Origin: "CAPI"})
+	if err := s.Flush(); err != nil { // no AppSec source: like a file written before v1.8.3
+		t.Fatal(err)
+	}
+	got, ok := Open(path, nil).SavedAppSec()
+	if !ok || got.Blocked != 2 || got.Checked != 0 {
+		t.Fatalf("only the listed appsec blocks can be recovered: %+v %v", got, ok)
+	}
+}

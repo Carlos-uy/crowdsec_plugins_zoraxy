@@ -62,7 +62,7 @@
 
   <section class="panel">
     <h2 data-i="recent">Recent blocks</h2>
-    <p class="hint" data-i="recenthint">Last 100 blocked requests (kept in <code>stats.json</code> across restarts).</p>
+    <p class="hint" data-i="recenthint">Last 150 blocked requests (kept in <code>stats.json</code> across restarts).</p>
     <div class="scroll-box"><table class="tbl wide" id="recent">
       <thead><tr data-cols="Time|IP|Host|Scenario|Origin"><th>Time</th><th>IP</th><th>Host</th><th>Scenario</th><th>Origin</th></tr></thead><tbody></tbody>
     </table></div>
@@ -139,7 +139,7 @@ let LANG = 'en';
 const L = (en, es) => LANG === 'es' ? es : en;
 const STATIC_ES = {
   status: 'Estado', active: 'Decisiones activas', byorigin: 'Por origen', byscenario: 'Por escenario',
-  recent: 'Bloqueos recientes', recenthint: 'Últimas 100 solicitudes bloqueadas (se conservan en <code>stats.json</code> al reiniciar).',
+  recent: 'Bloqueos recientes', recenthint: 'Últimas 150 solicitudes bloqueadas (se conservan en <code>stats.json</code> al reiniciar).',
   top: 'IPs más bloqueadas', byhost: 'Por host', check: 'Consultar una IP', checkbtn: 'Consultar',
   allow: 'Lista de permitidos',
   allowhint: 'Direcciones que nunca se bloquean: una IP, un rango CIDR o un nombre de host DDNS (se resuelve cada 5 minutos). Las direcciones privadas, de loopback y de enlace local ya están exentas salvo que <code>allow_private_ips</code> esté desactivado.',
@@ -221,13 +221,16 @@ function clientTable(list, cols) {
 }
 
 // overviewStrip is the row of six totals CrowdSec's own console shows.
-function overviewStrip(o) {
+function overviewStrip(o, ap) {
   const pct = o.parsedPercent >= 0 ? o.parsedPercent.toFixed(1) + ' %' : '–';
   const avg = o.parseAvgMicros >= 0 ? L('Average ', 'Promedio ') + o.parseAvgMicros.toFixed(1) + ' µs' : L('Average –', 'Promedio –');
+  // CrowdSec's own AppSec block counter comes first; some versions never fill it, so then fall back to the plugin's count.
+  let appBlocked = fmt(o.appsecBlocked) + L(' blocked', ' bloqueadas');
+  if (!o.appsecBlocked && ap && ap.enabled && ap.blocked > 0) appBlocked = fmt(ap.blocked) + L(' blocked (plugin count)', ' bloqueadas (contador del plugin)');
   const tiles = [
     ['blue', 'shield', L('Remediation component API calls', 'Llamadas API de componentes de remediación'), fmt(o.remediationCalls), o.bouncers + (o.bouncers === 1 ? L(' bouncer', ' bouncer') : L(' bouncers', ' bouncers'))],
     ['amber', 'stack', L('Log processor alert sends', 'Envíos de alertas del procesador de registros'), fmt(o.alertsSent), fmt(o.machineCalls) + L(' API calls · ', ' llamadas API · ') + fmt(o.heartbeats) + L(' heartbeats', ' latidos')],
-    ['red', 'shieldoff', L('AppSec requests', 'Solicitudes AppSec'), fmt(o.appsecRequests), fmt(o.appsecBlocked) + L(' blocked', ' bloqueadas')],
+    ['red', 'shieldoff', L('AppSec requests', 'Solicitudes AppSec'), fmt(o.appsecRequests), appBlocked],
     ['green', 'listcheck', L('Allowlist hits', 'Aciertos de lista permitida'), fmt(o.allowlistHits), fmt(o.allowlistAllowed) + L(' allowed', ' permitidas')],
     ['blue', 'pulse', L('Parser events', 'Eventos del analizador'), fmt(o.parserEvents), fmt(o.unparsed) + L(' unparsed', ' sin parsear')],
     ['green', 'check', L('Parsed successfully', 'Parseados correctamente'), pct, avg],
@@ -268,7 +271,7 @@ function renderInsights(s) {
   }
   if (!n.enabled) { $('ins-hint').textContent = L('Waiting for the first reading…', 'Esperando la primera lectura…'); body.innerHTML = ''; return; }
   $('ins-hint').textContent = L('Read directly from CrowdSec ' + ago(n.updatedAt) + ', every ' + cfg.insights_refresh + '. CrowdSec exposes totals only, not the addresses.', 'Leído directamente de CrowdSec ' + ago(n.updatedAt) + ', cada ' + cfg.insights_refresh + '. CrowdSec solo expone totales, no las direcciones.');
-  let h = n.overview ? overviewStrip(n.overview) : '';
+  let h = n.overview ? overviewStrip(n.overview, s.appsec) : '';
   h += '<div class="cards">';
   if (n.decisions) h += card(fmt(n.decisions.total), L('Decisions (CrowdSec)', 'Decisiones (CrowdSec)'), 'blue');
   if (n.alerts) h += card(fmt(n.alerts.total), L('Alerts (local)', 'Alertas (local)'), 'amber');

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.3 (Plus line)
+
+* **AppSec totals now survive a restart.** The AppSec panel counters (checked, allowed, blocked, failures, average time) are saved with the other statistics in `stats.json` and restored when the plugin starts. Until now they started from zero every time. They are kept in the file even while AppSec is switched off.
+* **Blocks recorded before this version are partly recovered.** If `stats.json` has no AppSec totals yet, the "blocked" figure is rebuilt from the AppSec blocks still in the recent list. Older checked/allowed counts cannot be recovered.
+* **Recent blocks list now keeps the last 150** (it was 100).
+* **Overview strip:** it still uses CrowdSec's own AppSec metric first. When CrowdSec reports 0 blocks (some versions do not count in-band blocks) but the plugin has blocked requests, it shows the plugin's count, labelled "(plugin count)".
+
 ## v1.8.2 (Plus line)
 
 * **The "Community list pulled" card no longer shows "never" by mistake.** Some CrowdSec versions leave the last-pull gauge (`cs_capi_last_pull_timestamp`) at 0 even though the community list is loaded. In that case the card now shows how many community-list (`CAPI`) decisions your CrowdSec has active (from `cs_active_decisions`), labelled "Community list · active in your CrowdSec", or "no data" if there is nothing to show. When CrowdSec does report the pull time, the card shows it as before.

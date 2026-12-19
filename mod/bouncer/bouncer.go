@@ -79,6 +79,15 @@ func New(o Options) (*Manager, error) {
 	logf := func(format string, args ...any) { o.Logger.Infof(format, args...) }
 
 	m.Stats = stats.Open(filepath.Join(o.DataDir, "stats.json"), logf)
+	m.Stats.SetAppSecSource(func() (stats.AppSec, bool) {
+		c := m.AppSec()
+		if c == nil {
+			return stats.AppSec{}, false
+		}
+		k := c.Counters()
+		return stats.AppSec{Checked: k.Checked, Allowed: k.Allowed, Blocked: k.Blocked, Failures: k.Failures,
+			Skipped: k.Skipped, Nanos: k.Nanos, Timed: k.Timed}, true
+	})
 	m.Allow = allowlist.New(filepath.Join(o.DataDir, "allowlist.json"), nil, logf)
 	if err := m.Allow.Load(); err != nil {
 		o.Logger.Warnf("%v", err)
@@ -118,7 +127,12 @@ func (m *Manager) install(cfg *config.PluginConfig) {
 	m.cfg.Store(cfg)
 	m.resolver.Store(r)
 	if cfg.AppSecEnabled {
-		m.appsec.Store(appsec.New(cfg.AppSecSettings()))
+		c := appsec.New(cfg.AppSecSettings())
+		if saved, ok := m.Stats.SavedAppSec(); ok {
+			c.Restore(appsec.Counters{Checked: saved.Checked, Allowed: saved.Allowed, Blocked: saved.Blocked,
+				Failures: saved.Failures, Skipped: saved.Skipped, Nanos: saved.Nanos, Timed: saved.Timed})
+		}
+		m.appsec.Store(c)
 		m.logger.Infof("AppSec is on: requests without a ban are also checked by %s (timeout %s, on failure: %s)",
 			appsec.Redact(cfg.AppSecURL), cfg.AppSecTimeout, cfg.AppSecOnFailure)
 	} else {

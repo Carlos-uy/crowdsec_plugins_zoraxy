@@ -314,6 +314,28 @@ func (c *Client) Status() Status {
 	return s
 }
 
+// Counters are the cumulative totals, kept across restarts.
+type Counters struct {
+	Checked, Allowed, Blocked, Failures, Skipped int64
+	Nanos, Timed                                 int64
+}
+
+// Counters returns the cumulative totals.
+func (c *Client) Counters() Counters {
+	return Counters{c.checked.Load(), c.allowed.Load(), c.blocked.Load(), c.failures.Load(), c.skipped.Load(), c.nanos.Load(), c.timed.Load()}
+}
+
+// Restore adds saved totals to the counters (call it before the client is used).
+func (c *Client) Restore(k Counters) {
+	c.checked.Add(k.Checked)
+	c.allowed.Add(k.Allowed)
+	c.blocked.Add(k.Blocked)
+	c.failures.Add(k.Failures)
+	c.skipped.Add(k.Skipped)
+	c.nanos.Add(k.Nanos)
+	c.timed.Add(k.Timed)
+}
+
 // Redact removes credentials and query from an address before it is shown or logged.
 func Redact(raw string) string {
 	u, err := url.Parse(raw)

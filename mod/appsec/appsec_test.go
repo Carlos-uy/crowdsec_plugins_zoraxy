@@ -179,3 +179,16 @@ func TestStatusHidesCredentials(t *testing.T) {
 		t.Fatalf("url shown as %q", s.URL)
 	}
 }
+
+func TestRestoreAddsSavedTotals(t *testing.T) {
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"action":"allow"}`)) })
+	c.Restore(Counters{Checked: 100, Allowed: 95, Blocked: 5, Failures: 2, Nanos: 2e9, Timed: 100})
+	c.Check(context.Background(), req())
+	s := c.Status()
+	if s.Checked != 101 || s.Allowed != 96 || s.Blocked != 5 || s.Failures != 2 {
+		t.Fatalf("%+v", s)
+	}
+	if k := c.Counters(); k.Timed != 101 || k.Checked != 101 {
+		t.Fatalf("%+v", k)
+	}
+}

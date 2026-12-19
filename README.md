@@ -251,7 +251,7 @@ How it behaves:
 
 ### Files the plugin creates next to its binary
 
-`config.yaml`, `stats.json` (counters, last 100 blocks, top IPs), `allowlist.json`, and your optional `block.html`.
+`config.yaml`, `stats.json` (counters, last 150 blocks, top IPs, AppSec totals), `allowlist.json`, and your optional `block.html`.
 
 ### Example block page
 
@@ -267,7 +267,7 @@ To use it, copy it next to the plugin binary as `block.html` (or point `block_pa
 
 The web UI is available from the Zoraxy web interface in the "Plugins" section. It matches the theme of Zoraxy (dark or light) and checks periodically whether a new version is available, telling you when there is one.
 
-It shows the connection state and its diagnosis, the number of active decisions and when they were last refreshed, counters per host, the last 100 blocked requests (IP, host, scenario, origin), the most blocked IPs, a "Check an IP" box, the allowlist editor, the configuration form and a preview of the block page.
+It shows the connection state and its diagnosis, the number of active decisions and when they were last refreshed, counters per host, the last 150 blocked requests (IP, host, scenario, origin), the most blocked IPs, a "Check an IP" box, the allowlist editor, the configuration form and a preview of the block page.
 
 ### Summary cards
 
