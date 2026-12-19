@@ -5,7 +5,7 @@ const (
 	PLUGIN_NAME           = "Crowdsec Bouncer Plus for Zoraxy"
 	PLUGIN_AUTHOR         = "Anthony Rubick (fork: Carlos-uy)"
 	PLUGIN_AUTHOR_CONTACT = "https://github.com/AnthonyMichaelTDM"
-	PLUGIN_DESCRIPTION    = "PLUS (experimental line, installs alongside the stable one). Crowdsec bouncer for Zoraxy with real CrowdSec data (optional insights panel from CrowdSec metrics), trusted client-IP resolution, allowlist, persistent statistics and a customizable block page."
+	PLUGIN_DESCRIPTION    = "PLUS (enhanced edition, installs alongside the stable one). Crowdsec bouncer for Zoraxy that makes better use of CrowdSec: live insights from its metrics, optional AppSec (WAF) checks, trusted client-IP resolution, allowlist, persistent statistics and a customizable block page."
 	PLUGIN_URL            = "https://github.com/Carlos-uy/crowdsec_plugins_zoraxy"
 	// PLUGIN_REPO is where releases are published (used by the update check).
 	PLUGIN_REPO             = "Carlos-uy/crowdsec_plugins_zoraxy"

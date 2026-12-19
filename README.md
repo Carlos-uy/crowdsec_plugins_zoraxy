@@ -4,7 +4,7 @@
 > <https://github.com/AnthonyMichaelTDM/zoraxy_crowdsec_bouncer>
 > Without that foundation, none of the improvements below would exist. 🙏
 
-> **About this repository.** This is the experimental line of the bouncer. It starts as an exact copy of [Carlos-uy/zoraxy_crowdsec_bouncer](https://github.com/Carlos-uy/zoraxy_crowdsec_bouncer) v1.3.6, with its own plugin identity so both can be installed side by side in Zoraxy. New features that read data directly from CrowdSec are developed here first, and the stable repository stays untouched.
+> **About this repository.** This is the **Plus** edition of the bouncer: an enhanced version that makes better use of what CrowdSec offers. On top of the blocking you already know it adds live insights read from CrowdSec's own metrics, optional AppSec (WAF) checks, a read-only Configuration card, and an interface in English and Spanish. It started from [Carlos-uy/zoraxy_crowdsec_bouncer](https://github.com/Carlos-uy/zoraxy_crowdsec_bouncer) v1.3.6 and has its own plugin identity, so both can be installed side by side in Zoraxy. The stable repository keeps the original, minimal behaviour and only receives compatibility and bug fixes.
 
 CrowdSec integration for the [Zoraxy](https://zoraxy.aroz.org/) reverse proxy: every request is checked against the bans of your CrowdSec instance and blocked before it reaches your services.
 
