@@ -60,9 +60,9 @@ The bouncer uses CrowdSec's decision stream mode. It keeps the active IP and CID
 | --- | --- |
 | ![Check an IP](assets/panel-check.png) | ![Block page](assets/panel-blockpage.png) |
 
-| CrowdSec insights | Insights settings |
+| CrowdSec insights | Insights in the Configuration card |
 | --- | --- |
-| ![CrowdSec insights](assets/insights-dark.png) | ![Insights settings](assets/insights-config.png) |
+| ![CrowdSec insights](assets/insights-dark.png) | ![Insights in the Configuration card](assets/insights-config.png) |
 
 | Light mode | On a phone |
 | --- | --- |
