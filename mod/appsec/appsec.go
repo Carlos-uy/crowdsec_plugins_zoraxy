@@ -124,8 +124,8 @@ type Client struct {
 	sem  chan struct{}
 	now  func() time.Time
 
-	checked, allowed, blocked, failures, skipped atomic.Int64
-	nanos, timed                                 atomic.Int64
+	checked, blocked, failures, skipped atomic.Int64
+	nanos, timed                        atomic.Int64
 
 	mu          sync.Mutex
 	consecutive int
@@ -200,7 +200,6 @@ func (c *Client) Check(ctx context.Context, r Request) Verdict {
 	switch resp.StatusCode {
 	case http.StatusOK:
 		c.success()
-		c.allowed.Add(1)
 		return Verdict{}
 	case http.StatusForbidden:
 		c.success()
@@ -302,7 +301,7 @@ func (c *Client) circuitOpen() bool {
 func (c *Client) Status() Status {
 	s := Status{
 		Enabled: true, URL: Redact(c.s.URL), Timeout: c.s.Timeout.String(), OnFailure: c.s.OnFailure,
-		Checked: c.checked.Load(), Allowed: c.allowed.Load(), Blocked: c.blocked.Load(),
+		Checked: c.checked.Load(), Allowed: c.allowedNow(), Blocked: c.blocked.Load(),
 		Failures: c.failures.Load(), Skipped: c.skipped.Load(), CircuitOpen: c.circuitOpen(),
 	}
 	if n := c.timed.Load(); n > 0 {
@@ -322,13 +321,12 @@ type Counters struct {
 
 // Counters returns the cumulative totals.
 func (c *Client) Counters() Counters {
-	return Counters{c.checked.Load(), c.allowed.Load(), c.blocked.Load(), c.failures.Load(), c.skipped.Load(), c.nanos.Load(), c.timed.Load()}
+	return Counters{c.checked.Load(), c.allowedNow(), c.blocked.Load(), c.failures.Load(), c.skipped.Load(), c.nanos.Load(), c.timed.Load()}
 }
 
 // Restore adds saved totals to the counters (call it before the client is used).
 func (c *Client) Restore(k Counters) {
 	c.checked.Add(k.Checked)
-	c.allowed.Add(k.Allowed)
 	c.blocked.Add(k.Blocked)
 	c.failures.Add(k.Failures)
 	c.skipped.Add(k.Skipped)
@@ -346,28 +344,29 @@ func Redact(raw string) string {
 	return u.String()
 }
 
-// raise lifts v to at least min and returns how much it grew.
-func raise(v *atomic.Int64, min int64) int64 {
+// allowedNow is what was checked and neither blocked nor failed. It is derived, so the three figures
+// always add up (an older stats.json that saved a different "allowed" is corrected by this).
+func (c *Client) allowedNow() int64 {
+	if a := c.checked.Load() - c.blocked.Load() - c.failures.Load(); a > 0 {
+		return a
+	}
+	return 0
+}
+
+// raise lifts v to at least min.
+func raise(v *atomic.Int64, min int64) {
 	for {
 		cur := v.Load()
-		if cur >= min {
-			return 0
-		}
-		if v.CompareAndSwap(cur, min) {
-			return min - cur
+		if cur >= min || v.CompareAndSwap(cur, min) {
+			return
 		}
 	}
 }
 
 // Floor makes the checked and blocked totals at least k.Checked and k.Blocked (a calibration, not an
-// addition: repeating it changes nothing). Requests that were not blocked count as allowed.
+// addition: repeating it changes nothing). Checked never ends below blocked plus failures.
 func (c *Client) Floor(k Counters) {
-	dBlocked := raise(&c.blocked, k.Blocked)
-	dChecked := raise(&c.checked, k.Checked)
-	if dChecked < dBlocked { // blocked requests were checked too
-		dChecked += raise(&c.checked, c.checked.Load()+dBlocked-dChecked)
-	}
-	if d := dChecked - dBlocked; d > 0 {
-		c.allowed.Add(d)
-	}
+	raise(&c.blocked, k.Blocked)
+	raise(&c.checked, k.Checked)
+	raise(&c.checked, c.blocked.Load()+c.failures.Load())
 }

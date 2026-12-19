@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.5 (Plus line)
+
+* **AppSec panel figures always add up.** "Allowed" is now worked out as checked minus blocked minus could-not-check, instead of being counted separately. With the v1.8.4 calibration, "allowed" could end up equal to "checked" (for example 14,891 checked, 28 blocked, 14,891 allowed). A `stats.json` saved with a wrong "allowed" is corrected on start.
+* Calibration and the CrowdSec-metric floor only raise "checked" and "blocked"; checked is never left below blocked plus could-not-check.
+
 ## v1.8.4 (Plus line)
 
 * **Calibrate the AppSec totals.** Two optional settings, `appsec_baseline_checked` and `appsec_baseline_blocked` (default 0 = off), set a starting point for the AppSec panel. At start each total becomes the larger of the plugin's own count and the value you set, so restarting never adds it twice and a lower number never lowers a total. Use it to start from the real number of AppSec blocks your CrowdSec already has (for example from `cscli alerts list`). Blocked requests are also counted as checked.

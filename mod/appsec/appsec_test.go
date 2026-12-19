@@ -185,7 +185,7 @@ func TestRestoreAddsSavedTotals(t *testing.T) {
 	c.Restore(Counters{Checked: 100, Allowed: 95, Blocked: 5, Failures: 2, Nanos: 2e9, Timed: 100})
 	c.Check(context.Background(), req())
 	s := c.Status()
-	if s.Checked != 101 || s.Allowed != 96 || s.Blocked != 5 || s.Failures != 2 {
+	if s.Checked != 101 || s.Allowed != 101-5-2 || s.Blocked != 5 || s.Failures != 2 {
 		t.Fatalf("%+v", s)
 	}
 	if k := c.Counters(); k.Timed != 101 || k.Checked != 101 {
@@ -198,7 +198,7 @@ func TestFloorCalibratesWithoutAddingTwice(t *testing.T) {
 	c.Restore(Counters{Checked: 10, Allowed: 8, Blocked: 2})
 	c.Floor(Counters{Checked: 3769, Blocked: 24})
 	s := c.Status()
-	if s.Checked != 3769 || s.Blocked != 24 || s.Allowed != 8+(3769-10)-(24-2) {
+	if s.Checked != 3769 || s.Blocked != 24 || s.Allowed != 3769-24 {
 		t.Fatalf("%+v", s)
 	}
 	c.Floor(Counters{Checked: 3769, Blocked: 24}) // same numbers again (a restart): nothing changes
@@ -215,6 +215,16 @@ func TestFloorBlockedAlsoRaisesChecked(t *testing.T) {
 	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"action":"allow"}`)) })
 	c.Floor(Counters{Blocked: 24})
 	if s := c.Status(); s.Blocked != 24 || s.Checked != 24 || s.Allowed != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestAllowedIsDerivedSoTheFiguresAlwaysAddUp(t *testing.T) {
+	c, _ := serve(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"action":"allow"}`)) })
+	// An older stats.json saved an "allowed" that does not match: it is ignored.
+	c.Restore(Counters{Checked: 14891, Allowed: 14891, Blocked: 28, Failures: 3})
+	s := c.Status()
+	if s.Allowed != 14891-28-3 || s.Checked != s.Allowed+s.Blocked+s.Failures {
 		t.Fatalf("%+v", s)
 	}
 }
