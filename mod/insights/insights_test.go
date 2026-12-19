@@ -160,6 +160,34 @@ func TestSectionsAreIndependent(t *testing.T) {
 	}
 }
 
+func TestCAPIActiveDecisionsAndUnreportedPull(t *testing.T) {
+	if c := fill(t, Settings{Enabled: true}).CAPI; c == nil || c.Active != 10000 {
+		t.Fatalf("active community decisions: %+v", c)
+	}
+	// CrowdSec may leave the gauge at 0 although the community list is loaded.
+	expo := "# TYPE cs_capi_last_pull_timestamp gauge\ncs_capi_last_pull_timestamp 0\n" +
+		"# TYPE cs_active_decisions gauge\n" +
+		"cs_active_decisions{action=\"ban\",origin=\"CAPI\",reason=\"a\"} 14788\n" +
+		"cs_active_decisions{action=\"ban\",origin=\"CAPI\",reason=\"b\"} 265\n" +
+		"cs_active_decisions{action=\"ban\",origin=\"lists\",reason=\"c\"} 2300\n" +
+		"cs_active_decisions{action=\"ban\",origin=\"crowdsec\",reason=\"d\"} 7\n"
+	parser := expfmt.NewTextParser(model.UTF8Validation)
+	fams, err := parser.TextToMetricFamilies(strings.NewReader(expo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := &Snapshot{}
+	Fill(out, fams, Settings{Enabled: true, Sections: []string{SectionCAPI}}, time.Unix(1700000160, 0))
+	c := out.CAPI
+	if c == nil || c.AgeSeconds != -1 || c.Active != 15053 { // only the CAPI origin counts
+		t.Fatalf("%+v", c)
+	}
+	// Without the decisions section the number is still available.
+	if out.Decisions != nil {
+		t.Fatal("the decisions section was not requested")
+	}
+}
+
 func TestMissingMetricsAreReported(t *testing.T) {
 	p := expfmt.NewTextParser(model.UTF8Validation)
 	fams, _ := p.TextToMetricFamilies(strings.NewReader("# TYPE cs_info gauge\ncs_info 1\n"))

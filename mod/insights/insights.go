@@ -141,9 +141,12 @@ type LAPI struct {
 
 // CAPI comes from cs_capi_*.
 type CAPI struct {
-	LastPull   int64   `json:"lastPull"`   // unix seconds, 0 = never
-	AgeSeconds int64   `json:"ageSeconds"` // -1 if never
-	Errors     []Count `json:"errors"`     // by operation: pull, push, metrics
+	LastPull   int64 `json:"lastPull"`   // unix seconds, 0 = never
+	AgeSeconds int64 `json:"ageSeconds"` // -1 if CrowdSec reports no pull time (it may leave the gauge at 0)
+	// Active is how many decisions with origin CAPI (the community list) this CrowdSec has active now.
+	// It is what this CrowdSec applies, not the size of the list at CrowdSec.
+	Active int64   `json:"active"`
+	Errors []Count `json:"errors"` // by operation: pull, push, metrics
 }
 
 // Info comes from cs_info; its labels are shown as they are (the documentation lists none).
@@ -559,10 +562,18 @@ func lapi(fams map[string]*dto.MetricFamily, now time.Time) *LAPI {
 func capi(fams map[string]*dto.MetricFamily, now time.Time) *CAPI {
 	pull, ok1 := fams["cs_capi_last_pull_timestamp"]
 	errs, ok2 := fams["cs_capi_errors_total"]
-	if !ok1 && !ok2 {
+	act, ok3 := fams["cs_active_decisions"]
+	if !ok1 && !ok2 && !ok3 {
 		return nil
 	}
 	out := &CAPI{AgeSeconds: -1, Errors: []Count{}}
+	if ok3 {
+		for _, m := range act.Metric {
+			if label(m, "origin") == "CAPI" {
+				out.Active += int64(value(m))
+			}
+		}
+	}
 	if ok1 && len(pull.Metric) > 0 {
 		out.LastPull = int64(value(pull.Metric[0]))
 		out.AgeSeconds = age(now, out.LastPull)

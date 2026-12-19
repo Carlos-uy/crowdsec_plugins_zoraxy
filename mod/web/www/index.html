@@ -273,7 +273,12 @@ function renderInsights(s) {
   if (n.decisions) h += card(fmt(n.decisions.total), L('Decisions (CrowdSec)', 'Decisiones (CrowdSec)'), 'blue');
   if (n.alerts) h += card(fmt(n.alerts.total), L('Alerts (local)', 'Alertas (local)'), 'amber');
   if (n.scenarios) h += card(fmt(n.scenarios.overflowed), L('Scenario overflows', 'Escenarios desbordados'), 'red');
-  if (n.capi) h += card(dur(n.capi.ageSeconds), L('Community list pulled', 'Lista comunitaria descargada'), 'green');
+  if (n.capi) {
+    // CrowdSec sometimes leaves the last-pull gauge at 0 although the list is loaded: then show what it has active.
+    if (n.capi.ageSeconds >= 0) h += card(dur(n.capi.ageSeconds), L('Community list pulled', 'Lista comunitaria descargada'), 'green');
+    else if (n.capi.active > 0) h += card(fmt(n.capi.active), L('Community list · active in your CrowdSec', 'Lista comunitaria · activos en tu CrowdSec'), 'green');
+    else h += card(L('no data', 'sin datos'), L('Community list pulled', 'Lista comunitaria descargada'), 'green');
+  }
   h += '</div>';
   const cols = [];
   if (n.decisions) cols.push('<div><h3>' + L('Decisions by origin', 'Decisiones por origen') + '</h3>' + asBars(n.decisions.byOrigin) + '</div>',

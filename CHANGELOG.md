@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.8.2 (Plus line)
+
+* **The "Community list pulled" card no longer shows "never" by mistake.** Some CrowdSec versions leave the last-pull gauge (`cs_capi_last_pull_timestamp`) at 0 even though the community list is loaded. In that case the card now shows how many community-list (`CAPI`) decisions your CrowdSec has active (from `cs_active_decisions`), labelled "Community list · active in your CrowdSec", or "no data" if there is nothing to show. When CrowdSec does report the pull time, the card shows it as before.
+* The number is what your CrowdSec applies now, not the size of the list at CrowdSec.
+
 ## v1.8.1 (Plus line)
 
 * The plugin description shown in Zoraxy's store now presents this as the Plus (enhanced) edition and mentions AppSec, instead of "experimental line".
