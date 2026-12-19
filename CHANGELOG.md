@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.8.1 (Plus line)
+
+* The plugin description shown in Zoraxy's store now presents this as the Plus (enhanced) edition and mentions AppSec, instead of "experimental line".
+* The README introduces the repository as the Plus edition and includes the AppSec panel screenshot, plus refreshed Configuration and insights screenshots (fictional data only).
+* No functional changes: the binary behaves exactly like v1.8.0.
+
 ## v1.8.0 (Plus line)
 
 * **Optional AppSec (WAF) support, off by default.** New settings `appsec_enabled` (default `false`), `appsec_url` (default `http://127.0.0.1:7422`), `appsec_timeout` (default `500ms`) and `appsec_on_failure` (`allow` default, or `block`). While `appsec_enabled` is false the plugin works exactly as before and never contacts AppSec; its settings are not even validated.
