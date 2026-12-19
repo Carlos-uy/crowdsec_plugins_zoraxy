@@ -171,6 +171,7 @@ The settings live in `config.yaml` next to the plugin (created with mode `0600` 
 | `insights_enabled` | `false` | Show the optional CrowdSec insights panel (see [CrowdSec insights](#crowdsec-insights-optional)). |
 | `insights_refresh` | `30s` | How often the metrics are read (at least `5s`). |
 | `insights_sections` | `[]` | Which insights sections to show; empty means all. |
+| `language` | `en` | Language of the plugin screen: `en` (English) or `es` (Español). The visitor block page is not affected. |
 | `log_level` | `warning` | `trace`, `debug`, `info`, `warning`, `error`. |
 | `is_proxied_behind_cloudflare` | `true` | Believe `CF-Connecting-IP` when the connection comes from Cloudflare's ranges. |
 | `ip_source` | `auto` | `auto`: the address Zoraxy resolved, else the direct peer plus headers of trusted proxies. `zoraxy`: only Zoraxy's address. `headers`: ignore Zoraxy's address. |

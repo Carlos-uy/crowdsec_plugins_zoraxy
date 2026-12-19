@@ -210,3 +210,20 @@ func TestInsightsStartOffAndTheViewShowsTheFile(t *testing.T) {
 		t.Fatalf("the view does not show the configuration: %+v", c)
 	}
 }
+
+func TestStatusReportsTheInterfaceLanguage(t *testing.T) {
+	get := func(mut func(*config.PluginConfig)) string {
+		_, h := newServerWith(t, mut)
+		var st StatusResponse
+		if err := json.Unmarshal(do(h, http.MethodGet, "/api/status", "").Body.Bytes(), &st); err != nil {
+			t.Fatal(err)
+		}
+		return st.Config.Language
+	}
+	if got := get(func(c *config.PluginConfig) {}); got != "en" {
+		t.Fatalf("default language: %q", got)
+	}
+	if got := get(func(c *config.PluginConfig) { c.Language = config.LangES }); got != "es" {
+		t.Fatalf("Spanish: %q", got)
+	}
+}

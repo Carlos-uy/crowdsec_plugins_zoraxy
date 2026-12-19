@@ -34,16 +34,16 @@
   <div class="cards" id="cards"></div>
 
   <section class="panel">
-    <h2>Status</h2>
+    <h2 data-i="status">Status</h2>
     <dl class="kv" id="status-table"></dl>
   </section>
 
   <section class="panel">
-    <h2>Active decisions</h2>
+    <h2 data-i="active">Active decisions</h2>
     <p class="hint" id="bd-summary"></p>
     <div class="two-col inner">
-      <div><h3>By origin</h3><div id="bd-origins" class="bars"></div></div>
-      <div><h3>By scenario</h3><div id="bd-scenarios" class="bars"></div></div>
+      <div><h3 data-i="byorigin">By origin</h3><div id="bd-origins" class="bars"></div></div>
+      <div><h3 data-i="byscenario">By scenario</h3><div id="bd-scenarios" class="bars"></div></div>
     </div>
   </section>
 
@@ -54,66 +54,66 @@
   </section>
 
   <section class="panel">
-    <h2>Recent blocks</h2>
-    <p class="hint">Last 100 blocked requests (kept in <code>stats.json</code> across restarts).</p>
+    <h2 data-i="recent">Recent blocks</h2>
+    <p class="hint" data-i="recenthint">Last 100 blocked requests (kept in <code>stats.json</code> across restarts).</p>
     <div class="scroll-box"><table class="tbl wide" id="recent">
-      <thead><tr><th>Time</th><th>IP</th><th>Host</th><th>Scenario</th><th>Origin</th></tr></thead><tbody></tbody>
+      <thead><tr data-cols="Time|IP|Host|Scenario|Origin"><th>Time</th><th>IP</th><th>Host</th><th>Scenario</th><th>Origin</th></tr></thead><tbody></tbody>
     </table></div>
   </section>
 
   <div class="two-col">
     <section class="panel">
-      <h3>Top blocked IPs</h3>
-      <div class="table-wrap"><table class="tbl narrow" id="top"><thead><tr><th>IP</th><th class="num">Blocks</th></tr></thead><tbody></tbody></table></div>
+      <h3 data-i="top">Top blocked IPs</h3>
+      <div class="table-wrap"><table class="tbl narrow" id="top"><thead><tr data-cols="IP|Blocks"><th>IP</th><th class="num">Blocks</th></tr></thead><tbody></tbody></table></div>
     </section>
     <section class="panel">
-      <h3>By host</h3>
-      <div class="table-wrap"><table class="tbl mid" id="hosts"><thead><tr><th>Host</th><th class="num">Processed</th><th class="num">Blocked</th></tr></thead><tbody></tbody></table></div>
+      <h3 data-i="byhost">By host</h3>
+      <div class="table-wrap"><table class="tbl mid" id="hosts"><thead><tr data-cols="Host|Processed|Blocked"><th>Host</th><th class="num">Processed</th><th class="num">Blocked</th></tr></thead><tbody></tbody></table></div>
     </section>
   </div>
 
   <section class="panel">
-  <h2>Check an IP</h2>
+  <h2 data-i="check">Check an IP</h2>
   <div class="ui action input fluid">
     <input type="text" id="check-ip" placeholder="203.0.113.10">
-    <button class="ui button" id="check-btn">Check</button>
+    <button class="ui button" id="check-btn" data-i="checkbtn">Check</button>
   </div>
   <div id="check-result" class="result-box"></div>
   </section>
 
   <section class="panel">
-  <h2>Allowlist</h2>
-  <p class="hint">Addresses that are never blocked: an IP, a CIDR range or a DDNS host name (resolved every 5 minutes).
+  <h2 data-i="allow">Allowlist</h2>
+  <p class="hint" data-i="allowhint">Addresses that are never blocked: an IP, a CIDR range or a DDNS host name (resolved every 5 minutes).
     Private, loopback and link-local addresses are already exempt unless <code>allow_private_ips</code> is off.</p>
   <div class="ui action input fluid">
-    <input type="text" id="allow-input" placeholder="198.51.100.7, 198.51.100.0/24 or home.example.com">
-    <button class="ui button" id="allow-add">Add</button>
+    <input type="text" id="allow-input" data-ph="198.51.100.7, 198.51.100.0/24 o home.example.com" placeholder="198.51.100.7, 198.51.100.0/24 or home.example.com">
+    <button class="ui button" id="allow-add" data-i="addbtn">Add</button>
   </div>
-  <div class="table-wrap"><table class="tbl mid" id="allow-table"><thead><tr><th>Entry</th><th>Resolves to</th><th class="act"></th></tr></thead><tbody></tbody></table></div>
+  <div class="table-wrap"><table class="tbl mid" id="allow-table"><thead><tr data-cols="Entry|Resolves to|"><th>Entry</th><th>Resolves to</th><th class="act"></th></tr></thead><tbody></tbody></table></div>
   </section>
 
   <section class="panel cfg-panel">
   <div class="cfg-top">
-    <h2>Configuration</h2>
+    <h2 data-i="config">Configuration</h2>
     <div class="cfg-badges">
-      <span class="pill"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> read-only</span>
+      <span class="pill"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> <span data-i="ro">read-only</span></span>
       <span class="pill mono">config.yaml</span>
-      <span class="pill warn">restart the plugin to apply changes</span>
+      <span class="pill warn" data-i="restart">restart the plugin to apply changes</span>
     </div>
   </div>
-  <p class="hint">What the plugin is using right now. Everything is written by hand in <code>config.yaml</code>, in the plugin folder; the comments in that file explain each setting.
+  <p class="hint" data-i="confighint">What the plugin is using right now. Everything is written by hand in <code>config.yaml</code>, in the plugin folder; the comments in that file explain each setting.
     To restart the plugin, disable and enable it in Zoraxy.</p>
   <div id="cfg-view" class="cfg-grid"></div>
   </section>
 
   <section class="panel">
-  <h2>Block page</h2>
-  <p class="hint">Placeholders: <code>{{IP}}</code> <code>{{HOST}}</code> <code>{{SCENARIO}}</code> <code>{{TIME}}</code>.
+  <h2 data-i="bp">Block page</h2>
+  <p class="hint" data-i="bphint">Placeholders: <code>{{IP}}</code> <code>{{HOST}}</code> <code>{{SCENARIO}}</code> <code>{{TIME}}</code>.
     Put your own <code>block.html</code> next to the plugin binary (or set a file name above).</p>
   <p id="bp-info"></p>
   <div class="btn-row">
-    <button type="button" class="ui small button" id="bp-current">Preview page in use</button>
-    <button type="button" class="ui small button" id="bp-default">Show default template</button>
+    <button type="button" class="ui small button" id="bp-current" data-i="bpcur">Preview page in use</button>
+    <button type="button" class="ui small button" id="bp-default" data-i="bpdef">Show default template</button>
   </div>
   <div id="bp-out" style="display:none">
     <iframe id="bp-frame" sandbox="" class="preview"></iframe>
@@ -126,8 +126,34 @@
 const $ = id => document.getElementById(id);
 const csrf = () => (document.querySelector('meta[name="zoraxy.csrf.Token"]') || {}).content || '';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = n => Number(n || 0).toLocaleString();
+const fmt = n => Number(n || 0).toLocaleString(LANG === 'es' ? 'es' : undefined);
 let msgTimer;
+let LANG = 'en';
+const L = (en, es) => LANG === 'es' ? es : en;
+const STATIC_ES = {
+  status: 'Estado', active: 'Decisiones activas', byorigin: 'Por origen', byscenario: 'Por escenario',
+  recent: 'Bloqueos recientes', recenthint: 'Últimas 100 solicitudes bloqueadas (se conservan en <code>stats.json</code> al reiniciar).',
+  top: 'IPs más bloqueadas', byhost: 'Por host', check: 'Consultar una IP', checkbtn: 'Consultar',
+  allow: 'Lista de permitidos',
+  allowhint: 'Direcciones que nunca se bloquean: una IP, un rango CIDR o un nombre de host DDNS (se resuelve cada 5 minutos). Las direcciones privadas, de loopback y de enlace local ya están exentas salvo que <code>allow_private_ips</code> esté desactivado.',
+  addbtn: 'Añadir', config: 'Configuración', ro: 'solo lectura', restart: 'reinicia el plugin para aplicar los cambios',
+  confighint: 'Lo que el plugin está usando ahora mismo. Todo se escribe a mano en <code>config.yaml</code>, en la carpeta del plugin; los comentarios de ese archivo explican cada ajuste. Para reiniciar el plugin, desactívalo y actívalo en Zoraxy.',
+  bp: 'Página de bloqueo',
+  bphint: 'Marcadores: <code>{{IP}}</code> <code>{{HOST}}</code> <code>{{SCENARIO}}</code> <code>{{TIME}}</code>. Pon tu propio <code>block.html</code> junto al binario del plugin (o indica un nombre de archivo en <code>block_page_file</code>).',
+  bpcur: 'Vista previa de la página en uso', bpdef: 'Ver la plantilla por defecto',
+};
+const COLS_ES = { 'Time|IP|Host|Scenario|Origin': 'Hora|IP|Host|Escenario|Origen', 'IP|Blocks': 'IP|Bloqueos', 'Host|Processed|Blocked': 'Host|Procesadas|Bloqueadas', 'Entry|Resolves to|': 'Entrada|Resuelve a|' };
+function applyLanguage(lang) {
+  LANG = lang === 'es' ? 'es' : 'en';
+  document.documentElement.lang = LANG;
+  if (LANG !== 'es') return;
+  document.querySelectorAll('[data-i]').forEach(e => { if (STATIC_ES[e.dataset.i]) e.innerHTML = STATIC_ES[e.dataset.i]; });
+  document.querySelectorAll('tr[data-cols]').forEach(tr => {
+    const es = (COLS_ES[tr.dataset.cols] || '').split('|');
+    [].forEach.call(tr.children, (th, i) => { if (es[i] != null && es[i] !== '') th.textContent = es[i]; });
+  });
+  document.querySelectorAll('[data-ph]').forEach(e => { e.placeholder = e.dataset.ph; });
+}
 
 function flash(text, ok) {
   const m = $('msg');
@@ -148,13 +174,16 @@ async function api(path, opts) {
   return body;
 }
 
+const rel = s => {
+  if (s < 60) return L(s + ' s ago', 'hace ' + s + ' s');
+  if (s < 3600) return L(Math.round(s / 60) + ' min ago', 'hace ' + Math.round(s / 60) + ' min');
+  if (s < 86400) return L(Math.round(s / 3600) + ' h ago', 'hace ' + Math.round(s / 3600) + ' h');
+  return L(Math.round(s / 86400) + ' d ago', 'hace ' + Math.round(s / 86400) + ' d');
+};
 const ago = t => {
-  if (!t || t.startsWith('0001')) return 'never';
+  if (!t || t.startsWith('0001')) return L('never', 'nunca');
   const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
-  if (s < 60) return s + ' s ago';
-  if (s < 3600) return Math.round(s / 60) + ' min ago';
-  if (s < 86400) return Math.round(s / 3600) + ' h ago';
-  return Math.round(s / 86400) + ' d ago';
+  return rel(s);
 };
 
 function card(value, label, tone) {
@@ -163,8 +192,8 @@ function card(value, label, tone) {
 
 function bars(list, other) {
   list = list.slice();
-  if (other) list.push({ name: 'other scenarios', count: other });
-  if (!list.length) return '<div class="hint">No data yet</div>';
+  if (other) list.push({ name: L('other scenarios', 'otros escenarios'), count: other });
+  if (!list.length) return '<div class="hint">' + L('No data yet', 'Sin datos todavía') + '</div>';
   const max = Math.max.apply(null, list.map(x => x.count));
   return list.map(x => '<div class="bar"><div class="bar-top"><span class="bar-name" title="' + esc(x.name) + '">' + esc(x.name) +
     '</span><span class="bar-n">' + fmt(x.count) + '</span></div><div class="bar-track"><div class="bar-fill" style="width:' +
@@ -172,17 +201,14 @@ function bars(list, other) {
 }
 
 const dur = sec => {
-  if (sec == null || sec < 0) return 'never';
-  if (sec < 60) return sec + ' s ago';
-  if (sec < 3600) return Math.round(sec / 60) + ' min ago';
-  if (sec < 86400) return Math.round(sec / 3600) + ' h ago';
-  return Math.round(sec / 86400) + ' d ago';
+  if (sec == null || sec < 0) return L('never', 'nunca');
+  return rel(sec);
 };
 const asBars = l => bars((l || []).map(x => ({ name: x.name, count: x.value })), 0);
-const SEC_NAMES = { overview: 'totals', decisions: 'active decisions', alerts: 'alerts', scenarios: 'scenarios', lapi: 'Local API', capi: 'Central API', info: 'info' };
+const secName = x => ({ overview: L('totals', 'totales'), decisions: L('active decisions', 'decisiones activas'), alerts: L('alerts', 'alertas'), scenarios: L('scenarios', 'escenarios'), lapi: L('Local API', 'API local'), capi: L('Central API', 'API central'), info: 'info' })[x] || x;
 
 function clientTable(list, cols) {
-  if (!list || !list.length) return '<div class="hint">No data yet</div>';
+  if (!list || !list.length) return '<div class="hint">' + L('No data yet', 'Sin datos todavía') + '</div>';
   return '<div class="table-wrap"><table class="tbl mid"><thead><tr>' + cols.map(c => '<th' + (c.num ? ' class="num"' : '') + '>' + esc(c.h) + '</th>').join('') +
     '</tr></thead><tbody>' + list.map(r => '<tr>' + cols.map(c => '<td' + (c.num ? ' class="num"' : '') + '>' + c.f(r) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
 }
@@ -190,14 +216,14 @@ function clientTable(list, cols) {
 // overviewStrip is the row of six totals CrowdSec's own console shows.
 function overviewStrip(o) {
   const pct = o.parsedPercent >= 0 ? o.parsedPercent.toFixed(1) + ' %' : '–';
-  const avg = o.parseAvgMicros >= 0 ? 'Average ' + o.parseAvgMicros.toFixed(1) + ' µs' : 'Average –';
+  const avg = o.parseAvgMicros >= 0 ? L('Average ', 'Promedio ') + o.parseAvgMicros.toFixed(1) + ' µs' : L('Average –', 'Promedio –');
   const tiles = [
-    ['blue', 'shield', 'Remediation component API calls', fmt(o.remediationCalls), o.bouncers + (o.bouncers === 1 ? ' bouncer' : ' bouncers')],
-    ['amber', 'stack', 'Log processor alert sends', fmt(o.alertsSent), fmt(o.machineCalls) + ' API calls · ' + fmt(o.heartbeats) + ' heartbeats'],
-    ['red', 'shieldoff', 'AppSec requests', fmt(o.appsecRequests), fmt(o.appsecBlocked) + ' blocked'],
-    ['green', 'listcheck', 'Allowlist hits', fmt(o.allowlistHits), fmt(o.allowlistAllowed) + ' allowed'],
-    ['blue', 'pulse', 'Parser events', fmt(o.parserEvents), fmt(o.unparsed) + ' unparsed'],
-    ['green', 'check', 'Parsed successfully', pct, avg],
+    ['blue', 'shield', L('Remediation component API calls', 'Llamadas API de componentes de remediación'), fmt(o.remediationCalls), o.bouncers + (o.bouncers === 1 ? L(' bouncer', ' bouncer') : L(' bouncers', ' bouncers'))],
+    ['amber', 'stack', L('Log processor alert sends', 'Envíos de alertas del procesador de registros'), fmt(o.alertsSent), fmt(o.machineCalls) + L(' API calls · ', ' llamadas API · ') + fmt(o.heartbeats) + L(' heartbeats', ' latidos')],
+    ['red', 'shieldoff', L('AppSec requests', 'Solicitudes AppSec'), fmt(o.appsecRequests), fmt(o.appsecBlocked) + L(' blocked', ' bloqueadas')],
+    ['green', 'listcheck', L('Allowlist hits', 'Aciertos de lista permitida'), fmt(o.allowlistHits), fmt(o.allowlistAllowed) + L(' allowed', ' permitidas')],
+    ['blue', 'pulse', L('Parser events', 'Eventos del analizador'), fmt(o.parserEvents), fmt(o.unparsed) + L(' unparsed', ' sin parsear')],
+    ['green', 'check', L('Parsed successfully', 'Parseados correctamente'), pct, avg],
   ];
   return '<div class="ov-strip">' + tiles.map(t =>
     '<div class="ov-tile ' + t[0] + '"><div class="ov-head"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[t[1]] + '</svg><span>' + esc(t[2]) + '</span></div>' +
@@ -213,39 +239,39 @@ function renderInsights(s) {
   const body = $('ins-body');
   if (n.error) {
     $('ins-hint').textContent = '';
-    body.innerHTML = '<div class="ui warning message"><b>Cannot read CrowdSec metrics:</b> ' + esc(n.error) +
-      '<br>Check the metrics address in Configuration, and that CrowdSec has <code>prometheus: enabled: true</code> and a reachable <code>listen_addr</code>.</div>';
+    body.innerHTML = '<div class="ui warning message"><b>' + L('Cannot read CrowdSec metrics:', 'No se pueden leer las métricas de CrowdSec:') + '</b> ' + esc(n.error) +
+      '<br>' + L('Check the metrics address in Configuration, and that CrowdSec has <code>prometheus: enabled: true</code> and a reachable <code>listen_addr</code>.', 'Revisa la dirección de métricas en Configuración y que CrowdSec tenga <code>prometheus: enabled: true</code> y un <code>listen_addr</code> accesible.') + '</div>';
     return;
   }
-  if (!n.enabled) { $('ins-hint').textContent = 'Waiting for the first reading…'; body.innerHTML = ''; return; }
-  $('ins-hint').textContent = 'Read directly from CrowdSec ' + ago(n.updatedAt) + ', every ' + cfg.insights_refresh + '. CrowdSec exposes totals only, not the addresses.';
+  if (!n.enabled) { $('ins-hint').textContent = L('Waiting for the first reading…', 'Esperando la primera lectura…'); body.innerHTML = ''; return; }
+  $('ins-hint').textContent = L('Read directly from CrowdSec ' + ago(n.updatedAt) + ', every ' + cfg.insights_refresh + '. CrowdSec exposes totals only, not the addresses.', 'Leído directamente de CrowdSec ' + ago(n.updatedAt) + ', cada ' + cfg.insights_refresh + '. CrowdSec solo expone totales, no las direcciones.');
   let h = n.overview ? overviewStrip(n.overview) : '';
   h += '<div class="cards">';
-  if (n.decisions) h += card(fmt(n.decisions.total), 'Decisions (CrowdSec)', 'blue');
-  if (n.alerts) h += card(fmt(n.alerts.total), 'Alerts (local)', 'amber');
-  if (n.scenarios) h += card(fmt(n.scenarios.overflowed), 'Scenario overflows', 'red');
-  if (n.capi) h += card(dur(n.capi.ageSeconds), 'Community list pulled', 'green');
+  if (n.decisions) h += card(fmt(n.decisions.total), L('Decisions (CrowdSec)', 'Decisiones (CrowdSec)'), 'blue');
+  if (n.alerts) h += card(fmt(n.alerts.total), L('Alerts (local)', 'Alertas (local)'), 'amber');
+  if (n.scenarios) h += card(fmt(n.scenarios.overflowed), L('Scenario overflows', 'Escenarios desbordados'), 'red');
+  if (n.capi) h += card(dur(n.capi.ageSeconds), L('Community list pulled', 'Lista comunitaria descargada'), 'green');
   h += '</div>';
   const cols = [];
-  if (n.decisions) cols.push('<div><h3>Decisions by origin</h3>' + asBars(n.decisions.byOrigin) + '</div>',
-    '<div><h3>Decisions by action</h3>' + asBars(n.decisions.byAction) + '</div>',
-    '<div><h3>Decisions by scenario</h3>' + asBars(n.decisions.byReason) + '</div>');
-  if (n.alerts) cols.push('<div><h3>Alerts by scenario</h3>' + asBars(n.alerts.byReason) + '</div>');
-  if (n.scenarios) cols.push('<div><h3>Most triggered scenarios</h3>' + asBars(n.scenarios.topOverflowed) + '</div>');
-  if (n.capi) cols.push('<div><h3>Central API errors</h3>' + (n.capi.errors && n.capi.errors.some(e => e.value) ? asBars(n.capi.errors) : '<div class="hint">None since CrowdSec started</div>') + '</div>');
+  if (n.decisions) cols.push('<div><h3>' + L('Decisions by origin', 'Decisiones por origen') + '</h3>' + asBars(n.decisions.byOrigin) + '</div>',
+    '<div><h3>' + L('Decisions by action', 'Decisiones por acción') + '</h3>' + asBars(n.decisions.byAction) + '</div>',
+    '<div><h3>' + L('Decisions by scenario', 'Decisiones por escenario') + '</h3>' + asBars(n.decisions.byReason) + '</div>');
+  if (n.alerts) cols.push('<div><h3>' + L('Alerts by scenario', 'Alertas por escenario') + '</h3>' + asBars(n.alerts.byReason) + '</div>');
+  if (n.scenarios) cols.push('<div><h3>' + L('Most triggered scenarios', 'Escenarios más activados') + '</h3>' + asBars(n.scenarios.topOverflowed) + '</div>');
+  if (n.capi) cols.push('<div><h3>' + L('Central API errors', 'Errores de la API central') + '</h3>' + (n.capi.errors && n.capi.errors.some(e => e.value) ? asBars(n.capi.errors) : '<div class="hint">' + L('None since CrowdSec started', 'Ninguno desde que arrancó CrowdSec') + '</div>') + '</div>');
   if (cols.length) h += '<div class="two-col inner">' + cols.join('') + '</div>';
   if (n.lapi) {
-    h += '<h3 style="margin-top:1.2em">Bouncers talking to the Local API</h3>' + clientTable(n.lapi.bouncers, [
-      { h: 'Bouncer', f: r => esc(r.name) }, { h: 'Requests', num: 1, f: r => fmt(r.requests) },
-      { h: 'Direct decision queries', num: 1, f: r => (r.decisionsOk || r.decisionsKo) ? fmt((r.decisionsOk || 0) + (r.decisionsKo || 0)) : '–' }]);
-    h += '<h3 style="margin-top:1.2em">Machines (heartbeat)</h3>' + clientTable(n.lapi.machines, [
-      { h: 'Machine', f: r => esc(r.name) }, { h: 'Last heartbeat', num: 1, f: r => esc(dur(r.ageSeconds)) }]);
+    h += '<h3 style="margin-top:1.2em">' + L('Bouncers talking to the Local API', 'Bouncers que hablan con la API local') + '</h3>' + clientTable(n.lapi.bouncers, [
+      { h: 'Bouncer', f: r => esc(r.name) }, { h: L('Requests', 'Solicitudes'), num: 1, f: r => fmt(r.requests) },
+      { h: L('Direct decision queries', 'Consultas directas de decisiones'), num: 1, f: r => (r.decisionsOk || r.decisionsKo) ? fmt((r.decisionsOk || 0) + (r.decisionsKo || 0)) : '–' }]);
+    h += '<h3 style="margin-top:1.2em">' + L('Machines (heartbeat)', 'Máquinas (latido)') + '</h3>' + clientTable(n.lapi.machines, [
+      { h: L('Machine', 'Máquina'), f: r => esc(r.name) }, { h: L('Last heartbeat', 'Último latido'), num: 1, f: r => esc(dur(r.ageSeconds)) }]);
   }
   if (n.info && n.info.labels && Object.keys(n.info.labels).length)
     h += '<p class="hint" style="margin-top:1em">CrowdSec: ' + Object.keys(n.info.labels).map(k => esc(k) + ' ' + esc(n.info.labels[k])).join(' · ') + '</p>';
   if (n.missing && n.missing.length)
-    h += '<div class="ui small message">No data for: ' + esc(n.missing.map(x => SEC_NAMES[x] || x).join(', ')) +
-      '. CrowdSec only exposes it at metrics level <code>full</code>, and some counters appear after the first event.</div>';
+    h += '<div class="ui small message">' + L('No data for: ', 'Sin datos de: ') + esc(n.missing.map(x => secName(x)).join(', ')) +
+      L('. CrowdSec only exposes it at metrics level <code>full</code>, and some counters appear after the first event.', '. CrowdSec solo lo expone con nivel de métricas <code>full</code>, y algunos contadores aparecen tras el primer evento.') + '</div>';
   body.innerHTML = h;
 }
 
@@ -259,39 +285,43 @@ const ICONS = {
   shieldoff: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M4 4l16 16"/>',
   listcheck: '<path d="M3 6l2 2 3-3M3 13l2 2 3-3M11 7h10M11 14h10M3 20h.01M11 20h10"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  globe2: '<path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6 8M12 5c-1 4-4 7-8 9"/><path d="M13 21l4-10 4 10M14.5 18h5"/>',
 };
 function renderConfig(s) {
   const c = s.config || {};
   const mono = v => '<span class="mono">' + esc(v) + '</span>';
-  const unset = t => '<span class="muted">' + esc(t || 'not set') + '</span>';
+  const unset = t => '<span class="muted">' + esc(t || L('not set', 'sin definir')) + '</span>';
   const text = v => v ? mono(v) : unset();
-  const onoff = v => '<span class="tog ' + (v ? 'on' : 'off') + '"><i></i>' + (v ? 'on' : 'off') + '</span>';
+  const onoff = v => '<span class="tog ' + (v ? 'on' : 'off') + '"><i></i>' + (v ? L('on', 'sí') : L('off', 'no')) + '</span>';
   const chips = (v, empty) => (v && v.length) ? v.map(x => '<span class="chip">' + esc(x) + '</span>').join('') : unset(empty);
   const secret = c.api_key_from_env
-    ? '<span class="pill ok">set via ' + esc(c.api_key_env_name) + '</span>'
-    : (c.api_key_set ? '<span class="pill ok">set</span>' : '<span class="pill bad">not set</span>');
+    ? '<span class="pill ok">' + L('set via ', 'definida con ') + esc(c.api_key_env_name) + '</span>'
+    : (c.api_key_set ? '<span class="pill ok">' + L('set', 'definida') + '</span>' : '<span class="pill bad">' + L('not set', 'sin definir') + '</span>');
   const mode = '<span class="chip strong">' + esc(c.block_mode || '-') + '</span>' +
-    (s.blockMode && s.blockMode !== c.block_mode ? ' <span class="pill warn">in use: ' + esc(s.blockMode) + '</span>' : '');
+    (s.blockMode && s.blockMode !== c.block_mode ? ' <span class="pill warn">' + L('in use: ', 'en uso: ') + esc(s.blockMode) + '</span>' : '');
   const tiles = [
-    ['blue', 'plug', 'Connection to CrowdSec', 'Where the plugin gets the bans from', [
+    ['blue', 'plug', L('Connection to CrowdSec', 'Conexión con CrowdSec'), L('Where the plugin gets the bans from', 'De dónde obtiene el plugin los bloqueos'), [
       ['agent_url', text(c.agent_url)], ['api_key', secret],
       ['lapi_ca_cert_path', text(c.lapi_ca_cert_path)], ['lapi_cert_path', text(c.lapi_cert_path)],
       ['lapi_key_path', text(c.lapi_key_path)], ['lapi_insecure_skip_verify', onoff(c.lapi_insecure_skip_verify)],
     ]],
-    ['red', 'shield', 'Blocking', 'What is enforced and how', [
+    ['red', 'shield', L('Blocking', 'Bloqueo'), L('What is enforced and how', 'Qué se aplica y cómo'), [
       ['block_mode', mode], ['stream_update_frequency', text(c.stream_update_frequency)],
-      ['origins', chips(c.origins, 'all origins')], ['allow_private_ips', onoff(c.allow_private_ips)],
-      ['block_page_file', c.block_page_file ? mono(c.block_page_file) : unset('block.html or built-in')],
-      ['log_level', '<span class="chip">' + esc(c.log_level || '-') + '</span>'],
+      ['origins', chips(c.origins, L('all origins', 'todos los orígenes'))], ['allow_private_ips', onoff(c.allow_private_ips)],
+      ['block_page_file', c.block_page_file ? mono(c.block_page_file) : unset(L('block.html or built-in', 'block.html o la integrada'))],
     ]],
-    ['amber', 'globe', 'Client address', 'How the real visitor IP is found', [
+    ['amber', 'globe', L('Client address', 'Dirección del cliente'), L('How the real visitor IP is found', 'Cómo se obtiene la IP real del visitante'), [
       ['ip_source', '<span class="chip strong">' + esc(c.ip_source || '-') + '</span>'],
       ['is_proxied_behind_cloudflare', onoff(c.is_proxied_behind_cloudflare)],
-      ['trusted_proxies', chips(c.trusted_proxies, 'none')],
+      ['trusted_proxies', chips(c.trusted_proxies, L('none', 'ninguno'))],
     ]],
-    ['green', 'pulse', 'CrowdSec insights', 'Optional numbers read from CrowdSec metrics', [
+    ['green', 'pulse', 'CrowdSec insights', L('Optional numbers read from CrowdSec metrics', 'Cifras opcionales leídas de las métricas de CrowdSec'), [
       ['insights_enabled', onoff(c.insights_enabled)], ['insights_metrics_url', text(c.insights_metrics_url)],
-      ['insights_refresh', text(c.insights_refresh)], ['insights_sections', chips(c.insights_sections, 'all sections')],
+      ['insights_refresh', text(c.insights_refresh)], ['insights_sections', chips(c.insights_sections, L('all sections', 'todas las secciones'))],
+    ]],
+    ['purple', 'globe2', L('Interface and logs', 'Interfaz y registro'), L('Language of this screen and log detail', 'Idioma de esta pantalla y nivel de detalle del registro'), [
+      ['language', '<span class="chip strong">' + esc(c.language === 'es' ? 'es · Español' : 'en · English') + '</span>'],
+      ['log_level', '<span class="chip">' + esc(c.log_level || '-') + '</span>'],
     ]],
   ];
   $('cfg-view').innerHTML = tiles.map(t => '<div class="cfg-tile ' + t[0] + '">' +
@@ -301,85 +331,91 @@ function renderConfig(s) {
     '</div>').join('');
 }
 
+const bpSrc = x => x === 'built-in' ? L('built-in', 'integrada') : x;
+let langApplied = false;
 function render(s) {
+  if (!langApplied) { applyLanguage((s.config || {}).language); langApplied = true; }
   $('version').textContent = s.version;
   let banner = '';
   if (s.onboarding) {
-    banner += '<div class="ui warning message"><b>Setup needed.</b> Nothing is blocked yet. Set ' +
-      esc((s.missingFields || []).join(', ')) + ' in <code>config.yaml</code> (plugin folder) and restart the plugin.</div>';
+    banner += '<div class="ui warning message"><b>' + L('Setup needed.', 'Falta configurar.') + '</b> ' + L('Nothing is blocked yet. Set ', 'Todavía no se bloquea nada. Define ') +
+      esc((s.missingFields || []).join(', ')) + L(' in <code>config.yaml</code> (plugin folder) and restart the plugin.', ' en <code>config.yaml</code> (carpeta del plugin) y reinicia el plugin.') + '</div>';
   } else if (s.error) {
-    banner += '<div class="ui negative message"><b>Problem:</b> ' + esc(s.error) + '</div>';
+    banner += '<div class="ui negative message"><b>' + L('Problem:', 'Problema:') + '</b> ' + esc(s.error) + '</div>';
   } else if (s.stale) {
-    banner += '<div class="ui warning message"><b>No recent answer from CrowdSec.</b> Last update: ' + esc(ago(s.lastUpdate)) +
-      '. Blocking keeps using the decisions already loaded; check the LAPI URL and API key.</div>';
+    banner += '<div class="ui warning message"><b>' + L('No recent answer from CrowdSec.', 'CrowdSec no responde desde hace un rato.') + '</b> ' + L('Last update: ', 'Última actualización: ') + esc(ago(s.lastUpdate)) +
+      L('. Blocking keeps using the decisions already loaded; check the LAPI URL and API key.', '. El bloqueo sigue usando las decisiones ya cargadas; revisa la URL de la LAPI y la clave API.') + '</div>';
   }
   if (s.config.block_mode === 'deny' && s.blockMode !== 'deny')
-    banner += '<div class="ui warning message">Block mode is <b>deny</b>, but this Zoraxy (' + esc(s.zoraxyVersion || 'unknown version') +
-      ') does not support it, so the block page (capture) is used.</div>';
+    banner += '<div class="ui warning message">' + L('Block mode is <b>deny</b>, but this Zoraxy (', 'El modo de bloqueo es <b>deny</b>, pero este Zoraxy (') + esc(s.zoraxyVersion || L('unknown version', 'versión desconocida')) +
+      L(') does not support it, so the block page (capture) is used.', ') no lo admite, así que se usa la página de bloqueo (capture).') + '</div>';
   if (s.blockPage && s.blockPage.error)
-    banner += '<div class="ui warning message">Block page: ' + esc(s.blockPage.error) + ' (built-in page used)</div>';
+    banner += '<div class="ui warning message">' + L('Block page: ', 'Página de bloqueo: ') + esc(s.blockPage.error) + L(' (built-in page used)', ' (se usa la página integrada)') + '</div>';
   const d = s.diagnosis;
   if (d && !d.ok && !s.onboarding) {
     // The diagnosis explains why; the generic "no recent answer" warning would only repeat it.
     banner = banner.replace(/<div class="ui warning message"><b>No recent answer[\s\S]*?<\/div>/, '');
-    banner += '<div class="ui negative message"><b>CrowdSec connection:</b> ' + esc(d.message) + '</div>';
+    banner += '<div class="ui negative message"><b>' + L('CrowdSec connection:', 'Conexión con CrowdSec:') + '</b> ' + esc(d.message) + '</div>';
   }
   $('banner').innerHTML = banner;
 
   const bd = s.breakdown || {};
-  $('bd-summary').textContent = fmt(bd.total) + (bd.total === 1 ? ' ban: ' : ' bans: ') + fmt(bd.ips) + (bd.ips === 1 ? ' single address, ' : ' single addresses, ') + fmt(bd.ranges) +
-    (bd.ranges === 1 ? ' range (' : ' ranges (') + fmt(bd.ipv6) + ' IPv6). Country information is not provided by CrowdSec to bouncers.';
+$('bd-summary').textContent = LANG === 'es'
+    ? fmt(bd.total) + (bd.total === 1 ? ' bloqueo: ' : ' bloqueos: ') + fmt(bd.ips) + (bd.ips === 1 ? ' dirección suelta, ' : ' direcciones sueltas, ') + fmt(bd.ranges) +
+      (bd.ranges === 1 ? ' rango (' : ' rangos (') + fmt(bd.ipv6) + ' IPv6). CrowdSec no entrega la información de país a los bouncers.'
+    : fmt(bd.total) + (bd.total === 1 ? ' ban: ' : ' bans: ') + fmt(bd.ips) + (bd.ips === 1 ? ' single address, ' : ' single addresses, ') + fmt(bd.ranges) +
+      (bd.ranges === 1 ? ' range (' : ' ranges (') + fmt(bd.ipv6) + ' IPv6). Country information is not provided by CrowdSec to bouncers.';
   $('bd-origins').innerHTML = bars(bd.origins || [], 0);
   $('bd-scenarios').innerHTML = bars(bd.scenarios || [], bd.otherScenarios || 0);
 
   const st = s.stats || {};
   const rate = st.processed_total ? (100 * st.blocked_total / st.processed_total).toFixed(2) + ' %' : '0 %';
-  $('cards').innerHTML = card(fmt(s.decisions), 'Active decisions', 'blue') + card(fmt(st.blocked_total), 'Blocked count', 'red') + card(fmt(st.processed_total), 'Processed', 'green') + card(rate, 'Block rate', 'amber');
+  $('cards').innerHTML = card(fmt(s.decisions), L('Active decisions', 'Decisiones activas'), 'blue') + card(fmt(st.blocked_total), L('Blocked count', 'Bloqueadas'), 'red') + card(fmt(st.processed_total), L('Processed', 'Procesadas'), 'green') + card(rate, L('Block rate', 'Tasa de bloqueo'), 'amber');
   const cp = $('conn-pill');
-  const cstate = s.onboarding ? ['Not configured', 'warn'] : !s.running ? ['Stopped', 'bad'] : s.stale ? ['No recent answer', 'warn'] : ['Connected', 'ok'];
+  const cstate = s.onboarding ? [L('Not configured', 'Sin configurar'), 'warn'] : !s.running ? [L('Stopped', 'Detenido'), 'bad'] : s.stale ? [L('No recent answer', 'Sin respuesta reciente'), 'warn'] : [L('Connected', 'Conectado'), 'ok'];
   cp.textContent = cstate[0]; cp.className = 'pill ' + cstate[1];
   $('status-table').innerHTML = [
-    ['CrowdSec connection', s.onboarding ? 'not configured' : (s.running ? (s.stale ? 'no recent answer' : 'running') : 'stopped')],
-    ['Last decisions update', ago(s.lastUpdate)],
-    ['CrowdSec answer time', d ? (d.ok ? d.latencyMs + ' ms' : 'failing') : '-'],
-    ['Block mode in use', s.blockMode],
-    ['Client IP source', s.ipSource],
-    ['Zoraxy version', s.zoraxyVersion || 'unknown'],
-    ['Block page', s.blockPage ? (s.blockPage.source + (s.blockPage.path ? ' (' + s.blockPage.path + ')' : '')) : '-'],
+    [L('CrowdSec connection', 'Conexión con CrowdSec'), s.onboarding ? L('not configured', 'sin configurar') : (s.running ? (s.stale ? L('no recent answer', 'sin respuesta reciente') : L('running', 'en marcha')) : L('stopped', 'detenida'))],
+    [L('Last decisions update', 'Última actualización de decisiones'), ago(s.lastUpdate)],
+    [L('CrowdSec answer time', 'Tiempo de respuesta de CrowdSec'), d ? (d.ok ? d.latencyMs + ' ms' : L('failing', 'con fallos')) : '-'],
+    [L('Block mode in use', 'Modo de bloqueo en uso'), s.blockMode],
+    [L('Client IP source', 'Origen de la IP del cliente'), s.ipSource],
+    [L('Zoraxy version', 'Versión de Zoraxy'), s.zoraxyVersion || L('unknown', 'desconocida')],
+    [L('Block page', 'Página de bloqueo'), s.blockPage ? (bpSrc(s.blockPage.source) + (s.blockPage.path ? ' (' + s.blockPage.path + ')' : '')) : '-'],
   ].map(r => '<div><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>').join('');
 
   $('recent').tBodies[0].innerHTML = (st.recent || []).map(b =>
     '<tr><td class="nw">' + esc(new Date(b.time).toLocaleString()) + '</td><td class="nw">' + esc(b.ip) + '</td><td>' + esc(b.host) +
     '</td><td>' + esc(b.scenario || '-') + '</td><td>' + esc(b.origin || '-') + '</td></tr>').join('') ||
-    '<tr><td colspan="5" class="empty">Nothing blocked yet 🎉</td></tr>';
+    '<tr><td colspan="5" class="empty">' + L('Nothing blocked yet 🎉', 'Todavía no se ha bloqueado nada 🎉') + '</td></tr>';
   $('top').tBodies[0].innerHTML = (st.top_ips || []).map(t => '<tr><td class="nw">' + esc(t.ip) + '</td><td class="num">' + fmt(t.count) + '</td></tr>').join('') ||
-    '<tr><td colspan="2" class="empty">No data yet</td></tr>';
+    '<tr><td colspan="2" class="empty">' + L('No data yet', 'Sin datos todavía') + '</td></tr>';
   const hosts = Object.keys(st.processed || {}).sort((a, b) => st.processed[b] - st.processed[a]);
   $('hosts').tBodies[0].innerHTML = hosts.slice(0, 20).map(h =>
     '<tr><td>' + esc(h) + '</td><td class="num">' + fmt(st.processed[h]) + '</td><td class="num">' + fmt((st.blocked || {})[h]) + '</td></tr>').join('') ||
-    '<tr><td colspan="3" class="empty">No data yet</td></tr>';
+    '<tr><td colspan="3" class="empty">' + L('No data yet', 'Sin datos todavía') + '</td></tr>';
 
   const resolved = {};
   (s.allowHosts || []).forEach(h => { resolved[h.host] = h; });
   $('allow-table').tBodies[0].innerHTML = (s.allowlist || []).map(e => {
     const h = resolved[e];
     const info = h ? (h.error ? '<span class="err">' + esc(h.error) + '</span>' : esc((h.ips || []).join(', ')) + ' <span class="hint">(' + esc(ago(h.resolved)) + ')</span>') : '';
-    return '<tr><td>' + esc(e) + '</td><td>' + info + '</td><td class="act"><button class="ui mini button" data-rm="' + esc(e) + '">Remove</button></td></tr>';
-  }).join('') || '<tr><td colspan="3" class="empty">The allowlist is empty.</td></tr>';
+    return '<tr><td>' + esc(e) + '</td><td>' + info + '</td><td class="act"><button class="ui mini button" data-rm="' + esc(e) + '">' + L('Remove', 'Quitar') + '</button></td></tr>';
+  }).join('') || '<tr><td colspan="3" class="empty">' + L('The allowlist is empty.', 'La lista de permitidos está vacía.') + '</td></tr>';
 
   renderInsights(s);
-  $('bp-info').textContent = s.blockPage ? 'In use: ' + s.blockPage.source + (s.blockPage.path ? ' – ' + s.blockPage.path : '') : '';
+  $('bp-info').textContent = s.blockPage ? L('In use: ', 'En uso: ') + bpSrc(s.blockPage.source) + (s.blockPage.path ? ' – ' + s.blockPage.path : '') : '';
   renderConfig(s);
 }
 
 async function refresh() {
-  try { render(await api('status')); } catch (e) { flash('Cannot load status: ' + e.message, false); }
+  try { render(await api('status')); } catch (e) { flash(L('Cannot load status: ', 'No se puede cargar el estado: ') + e.message, false); }
 }
 
 async function loadVersion() {
   try {
     const v = (await api('version')).update;
-    if (v.newer) $('update-note').innerHTML = ' · <a target="_blank" rel="noopener" href="' + esc(v.url) + '">new version ' + esc(v.latest) + ' available</a>';
+    if (v.newer) $('update-note').innerHTML = ' · <a target="_blank" rel="noopener" href="' + esc(v.url) + '">' + L('new version ', 'nueva versión ') + esc(v.latest) + L(' available', ' disponible') + '</a>';
   } catch (e) {}
 }
 
@@ -389,10 +425,10 @@ $('check-btn').onclick = async () => {
   try {
     const r = await api('check-ip?ip=' + encodeURIComponent(ip));
     let t = '<b>' + esc(r.ip) + '</b>: ';
-    if (r.exempt) t += 'exempt (' + esc(r.exempt) + ')' + (r.banned ? ', although it has a ban' : '');
-    else if (r.banned) t += (r.wouldBlock ? 'would be <b>blocked</b>' : 'has a ban but blocking is not active') + ' – decision ' + esc(r.decision) +
-      (r.scenario ? ', scenario ' + esc(r.scenario) : '') + (r.origin ? ', origin ' + esc(r.origin) : '');
-    else t += 'no ban, allowed';
+    if (r.exempt) t += L('exempt (', 'exenta (') + esc(r.exempt) + ')' + (r.banned ? L(', although it has a ban', ', aunque tiene un bloqueo') : '');
+    else if (r.banned) t += (r.wouldBlock ? L('would be <b>blocked</b>', 'se <b>bloquearía</b>') : L('has a ban but blocking is not active', 'tiene un bloqueo pero el bloqueo no está activo')) + L(' – decision ', ' – decisión ') + esc(r.decision) +
+      (r.scenario ? L(', scenario ', ', escenario ') + esc(r.scenario) : '') + (r.origin ? L(', origin ', ', origen ') + esc(r.origin) : '');
+    else t += L('no ban, allowed', 'sin bloqueo, permitida');
     box.innerHTML = t;
   } catch (e) { box.textContent = e.message; }
 };
@@ -400,7 +436,7 @@ $('check-ip').onkeydown = e => { if (e.key === 'Enter') $('check-btn').click(); 
 
 $('allow-add').onclick = async () => {
   const v = $('allow-input').value.trim(); if (!v) return;
-  try { await api('allow-add?ip=' + encodeURIComponent(v), { method: 'POST' }); $('allow-input').value = ''; flash('Added to the allowlist', true); refresh(); }
+  try { await api('allow-add?ip=' + encodeURIComponent(v), { method: 'POST' }); $('allow-input').value = ''; flash(L('Added to the allowlist', 'Añadida a la lista de permitidos'), true); refresh(); }
   catch (e) { flash(e.message, false); }
 };
 $('allow-input').onkeydown = e => { if (e.key === 'Enter') $('allow-add').click(); };

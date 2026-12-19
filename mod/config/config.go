@@ -35,10 +35,12 @@ const (
 var ErrConfigCreated = errors.New("config file created")
 
 type PluginConfig struct {
-	APIKey                    string `yaml:"api_key"`
-	AgentUrl                  string `yaml:"agent_url"`
-	StreamUpdateFrequency     string `yaml:"stream_update_frequency"`
-	LogLevelString            string `yaml:"log_level"`
+	APIKey                string `yaml:"api_key"`
+	AgentUrl              string `yaml:"agent_url"`
+	StreamUpdateFrequency string `yaml:"stream_update_frequency"`
+	LogLevelString        string `yaml:"log_level"`
+	// Language of the plugin UI: "en" (default) or "es".
+	Language                  string `yaml:"language"`
 	IsProxiedBehindCloudflare bool   `yaml:"is_proxied_behind_cloudflare"`
 
 	// IPSource says where the client address comes from: "auto" (default) uses the address
@@ -141,6 +143,9 @@ func (p *PluginConfig) PostProcess() error {
 	if p.IPSource == "" {
 		p.IPSource = string(clientip.ModeAuto)
 	}
+	if p.Language = strings.ToLower(strings.TrimSpace(p.Language)); p.Language == "" {
+		p.Language = LangEN
+	}
 	if p.BlockMode == "" {
 		p.BlockMode = BlockModeCapture
 	}
@@ -183,6 +188,9 @@ func (p *PluginConfig) Validate() error {
 	}
 	if _, err := clientip.New(p.IPSource, p.IsProxiedBehindCloudflare, p.TrustedProxies); err != nil {
 		errs = append(errs, err)
+	}
+	if !slices.Contains(Languages, p.Language) {
+		errs = append(errs, fmt.Errorf("language must be one of %s (got %q)", strings.Join(Languages, ", "), p.Language))
 	}
 	switch p.BlockMode {
 	case BlockModeCapture, BlockModeDeny:
@@ -263,6 +271,7 @@ func (p *PluginConfig) Render() []byte {
 	}
 	w("Address of the CrowdSec Local API.", yamlLine("agent_url", p.AgentUrl))
 	w("How frequently to request decision deltas from CrowdSec's stream endpoint.", yamlLine("stream_update_frequency", p.StreamUpdateFrequency))
+	w("Language of the plugin screen: en (English) or es (Español). The block page is not affected.", yamlLine("language", p.Language))
 	w("Log level for the bouncer, options: trace, debug, info, warning, error", yamlLine("log_level", p.LogLevelString))
 	w("Set to true if zoraxy is proxied behind Cloudflare", yamlLine("is_proxied_behind_cloudflare", p.IsProxiedBehindCloudflare))
 	w("Where the client address comes from:\n  auto   - the address Zoraxy resolved (3.3.5+), else the direct peer plus headers of trusted proxies\n  zoraxy - only the address Zoraxy resolved\n  headers - the direct peer plus headers of trusted proxies",
@@ -292,6 +301,14 @@ func nonNil(s []string) []string {
 	}
 	return s
 }
+
+// Languages the plugin UI is available in.
+const (
+	LangEN = "en"
+	LangES = "es"
+)
+
+var Languages = []string{LangEN, LangES}
 
 // defaultConfig is written the first time the plugin runs.
 func defaultConfig() *PluginConfig {

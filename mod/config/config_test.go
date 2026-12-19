@@ -238,6 +238,7 @@ func TestValidate(t *testing.T) {
 		"trusted_proxies (broad)":  func(c *PluginConfig) { c.TrustedProxies = []string{"0.0.0.0/0"} },
 		"trusted_proxies (junk)":   func(c *PluginConfig) { c.TrustedProxies = []string{"nope"} },
 		"block_mode":               func(c *PluginConfig) { c.BlockMode = "explode" },
+		"language":                 func(c *PluginConfig) { c.Language = "fr" },
 		"block_page_file":          func(c *PluginConfig) { c.BlockPageFile = "page.txt" },
 		"origins":                  func(c *PluginConfig) { c.Origins = []string{"a b"} },
 		"lapi cert without key":    func(c *PluginConfig) { c.LAPICertPath = "/nonexistent" },
@@ -318,5 +319,19 @@ func TestInsightsDefaultsOffAndValidation(t *testing.T) {
 	c2.InsightsSections[0] = "info"
 	if back.InsightsSections[0] == "info" {
 		t.Fatal("Clone shares InsightsSections")
+	}
+}
+
+func TestLanguageDefaultsToEnglishAndIsNormalised(t *testing.T) {
+	c := &PluginConfig{APIKey: "k", AgentUrl: "http://127.0.0.1:8080"}
+	if err := c.PostProcess(); err != nil || c.Language != LangEN {
+		t.Fatalf("default language: %q %v", c.Language, err)
+	}
+	c = &PluginConfig{APIKey: "k", AgentUrl: "http://127.0.0.1:8080", Language: " ES "}
+	if err := c.PostProcess(); err != nil || c.Language != LangES || c.Validate() != nil {
+		t.Fatalf("Spanish: %q %v", c.Language, err)
+	}
+	if !strings.Contains(string(c.Render()), "language: es") {
+		t.Fatal("the language is not written to the file")
 	}
 }

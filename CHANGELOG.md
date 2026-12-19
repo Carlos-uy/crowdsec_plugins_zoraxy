@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.7.0 (Plus line)
+
+* **The plugin screen is available in English and Spanish.** New setting `language: en | es` in `config.yaml` (default `en`; anything else is rejected at start-up). It translates every label, table, message and the overview tiles. The Configuration card shows the language in a new "Interface and logs" tile, together with `log_level`.
+* Not translated on purpose: the visitor block page (you own `block.html`), log lines, and the technical diagnostics CrowdSec or the network return (for example a connection error), which are shown as they come.
+
 ## v1.6.0 (Plus line)
 
 * **New `overview` section in the CrowdSec insights panel:** the same six totals CrowdSec's own console shows, as a row of tiles at the top: remediation component API calls (with the number of bouncers), log processor alert sends (with API calls and heartbeats), AppSec requests (and blocked), allowlist hits (and allowed), parser events (and unparsed), and the percentage parsed with the average parsing time. All of it comes from CrowdSec's Prometheus metrics, which the panel already reads; no new request is made. AppSec shows 0 when it is not running.

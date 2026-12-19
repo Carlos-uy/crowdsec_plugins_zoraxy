@@ -39,6 +39,7 @@ type ConfigView struct {
 	APIKeyEnvName          string   `json:"api_key_env_name"`
 	StreamUpdateFrequency  string   `json:"stream_update_frequency"`
 	LogLevel               string   `json:"log_level"`
+	Language               string   `json:"language"`
 	IsProxiedBehindCF      bool     `json:"is_proxied_behind_cloudflare"`
 	IPSource               string   `json:"ip_source"`
 	TrustedProxies         []string `json:"trusted_proxies"`
@@ -60,7 +61,7 @@ func viewOf(c *config.PluginConfig) ConfigView {
 	return ConfigView{
 		AgentURL: c.AgentUrl, APIKeySet: c.EffectiveAPIKey() != "" && c.EffectiveAPIKey() != config.PlaceholderAPIKey,
 		APIKeyFromEnv: config.APIKeyFromEnv(), APIKeyEnvName: config.EnvAPIKey,
-		StreamUpdateFrequency: c.StreamUpdateFrequency, LogLevel: c.LogLevelString,
+		StreamUpdateFrequency: c.StreamUpdateFrequency, LogLevel: c.LogLevelString, Language: c.Language,
 		IsProxiedBehindCF: c.IsProxiedBehindCloudflare, IPSource: c.IPSource,
 		TrustedProxies: nonNil(c.TrustedProxies), AllowPrivateIPs: c.PrivateAllowed(),
 		BlockMode: c.BlockMode, BlockPageFile: c.BlockPageFile, Origins: nonNil(c.Origins),

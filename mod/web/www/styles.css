@@ -101,7 +101,7 @@ details summary { cursor: pointer; margin: .4em 0; opacity: .85; }
   background: rgba(128,128,128,.06); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
 .cfg-tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--acc), transparent); }
 .cfg-tile:hover { transform: translateY(-2px); border-color: var(--acc); box-shadow: 0 8px 22px -12px var(--acc); }
-.cfg-tile.blue { --acc: #3b82f6; } .cfg-tile.red { --acc: #ef4444; } .cfg-tile.amber { --acc: #f59e0b; } .cfg-tile.green { --acc: #22c55e; }
+.cfg-tile.blue { --acc: #3b82f6; } .cfg-tile.red { --acc: #ef4444; } .cfg-tile.amber { --acc: #f59e0b; } .cfg-tile.green { --acc: #22c55e; } .cfg-tile.purple { --acc: #8b5cf6; }
 .cfg-head { display: flex; align-items: center; gap: .8em; margin-bottom: .6em; }
 .cfg-head h3 { margin: 0; font-size: 1.02em; }
 .cfg-sub { font-size: .8em; opacity: .6; }
