@@ -73,7 +73,7 @@ type PluginConfig struct {
 	InsightsURL string `yaml:"insights_metrics_url"`
 	// InsightsRefresh is how often it is read (at least 5s).
 	InsightsRefresh string `yaml:"insights_refresh"`
-	// InsightsSections limits what is shown (decisions, alerts, scenarios, lapi, capi, info). Empty = all.
+	// InsightsSections limits what is shown (overview, decisions, alerts, scenarios, lapi, capi, info). Empty = all.
 	InsightsSections []string `yaml:"insights_sections"`
 
 	LogLevel logrus.Level `yaml:"-"`
@@ -280,7 +280,7 @@ func (p *PluginConfig) Render() []byte {
 	w("TLS towards the CrowdSec Local API (optional).",
 		yamlLine("lapi_ca_cert_path", p.LAPICAPath), yamlLine("lapi_cert_path", p.LAPICertPath),
 		yamlLine("lapi_key_path", p.LAPIKeyPath), yamlLine("lapi_insecure_skip_verify", p.LAPIInsecureSkipVerify))
-	w("CrowdSec insights (optional): show CrowdSec's own numbers in the UI (active decisions, alerts, scenarios,\nLocal API clients, Central API). The plugin reads CrowdSec's Prometheus endpoint (the prometheus section of\nCrowdSec's config.yaml; default http://127.0.0.1:6060/metrics). Off by default; nothing is requested while off.\ninsights_sections: decisions, alerts, scenarios, lapi, capi, info (empty = all).",
+	w("CrowdSec insights (optional): show CrowdSec's own numbers in the UI (totals row, active decisions, alerts, scenarios,\nLocal API clients, Central API). The plugin reads CrowdSec's Prometheus endpoint (the prometheus section of\nCrowdSec's config.yaml; default http://127.0.0.1:6060/metrics). Off by default; nothing is requested while off.\ninsights_sections: overview, decisions, alerts, scenarios, lapi, capi, info (empty = all).",
 		yamlLine("insights_enabled", p.InsightsEnabled), yamlLine("insights_metrics_url", p.InsightsURL),
 		yamlLine("insights_refresh", p.InsightsRefresh), yamlLine("insights_sections", nonNil(p.InsightsSections)))
 	return []byte(b.String())

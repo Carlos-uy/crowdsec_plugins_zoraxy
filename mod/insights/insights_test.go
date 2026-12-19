@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	dto "github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/common/model"
 )
@@ -43,6 +44,25 @@ cs_capi_last_pull_timestamp 1700000100
 cs_capi_errors_total{operation="pull"} 2
 # TYPE cs_info gauge
 cs_info{version="v0.0.0-test"} 1
+# TYPE cs_lapi_machine_requests_total counter
+cs_lapi_machine_requests_total{machine="agent-1",method="GET",route="/v1/heartbeat"} 30
+cs_lapi_machine_requests_total{machine="agent-1",method="POST",route="/v1/alerts"} 2
+cs_lapi_machine_requests_total{machine="agent-1",method="GET",route="/v1/allowlists"} 8
+cs_lapi_machine_requests_total{machine="ui",method="GET",route="/v1/alerts"} 60
+# TYPE cs_node_wl_hits_total counter
+cs_node_wl_hits_total{name="fiction/list-a",reason="a"} 900
+cs_node_wl_hits_total{name="fiction/list-b",reason="b"} 100
+# TYPE cs_node_wl_hits_ok_total counter
+cs_node_wl_hits_ok_total{name="fiction/list-a",reason="a"} 250
+# TYPE cs_parser_hits_total counter
+cs_parser_hits_total{source="a.log",type="file"} 1000
+# TYPE cs_parser_hits_ko_total counter
+cs_parser_hits_ko_total{source="a.log",type="file"} 250
+# TYPE cs_parsing_time_seconds histogram
+cs_parsing_time_seconds_bucket{source="a.log",type="file",le="0.001"} 800
+cs_parsing_time_seconds_bucket{source="a.log",type="file",le="+Inf"} 1000
+cs_parsing_time_seconds_sum{source="a.log",type="file"} 0.6
+cs_parsing_time_seconds_count{source="a.log",type="file"} 1000
 `
 
 func fill(t *testing.T, s Settings) *Snapshot {
@@ -94,6 +114,39 @@ func TestFillAllSections(t *testing.T) {
 	}
 }
 
+func TestOverviewTotals(t *testing.T) {
+	o := fill(t, Settings{Enabled: true}).Overview
+	if o == nil {
+		t.Fatal("overview missing")
+	}
+	if o.RemediationCalls != 124 || o.Bouncers != 2 {
+		t.Fatalf("remediation: %+v", o)
+	}
+	if o.AlertsSent != 2 || o.MachineCalls != 100 || o.Heartbeats != 30 {
+		t.Fatalf("log processor: %+v", o)
+	}
+	if o.AppSecRequests != 0 || o.AppSecBlocked != 0 {
+		t.Fatalf("appsec should be zero when not running: %+v", o)
+	}
+	if o.AllowlistHits != 1000 || o.AllowlistAllowed != 250 {
+		t.Fatalf("allowlist: %+v", o)
+	}
+	if o.ParserEvents != 1000 || o.Unparsed != 250 || o.ParsedPercent != 75 {
+		t.Fatalf("parser: %+v", o)
+	}
+	if o.ParseAvgMicros < 599.9 || o.ParseAvgMicros > 600.1 {
+		t.Fatalf("average parse time: %v", o.ParseAvgMicros)
+	}
+}
+
+func TestOverviewWithoutCountersIsMissing(t *testing.T) {
+	out := &Snapshot{}
+	Fill(out, map[string]*dto.MetricFamily{}, Settings{Enabled: true, Sections: []string{SectionOverview}}, time.Unix(0, 0))
+	if out.Overview != nil || len(out.Missing) != 1 || out.Missing[0] != SectionOverview {
+		t.Fatalf("%+v", out)
+	}
+}
+
 func TestSectionsAreIndependent(t *testing.T) {
 	out := fill(t, Settings{Enabled: true, Sections: []string{SectionAlerts}})
 	if out.Alerts == nil {
@@ -112,7 +165,7 @@ func TestMissingMetricsAreReported(t *testing.T) {
 	fams, _ := p.TextToMetricFamilies(strings.NewReader("# TYPE cs_info gauge\ncs_info 1\n"))
 	out := &Snapshot{}
 	Fill(out, fams, Settings{Enabled: true}, time.Now())
-	if out.Info == nil || len(out.Missing) != 5 {
+	if out.Info == nil || len(out.Missing) != 6 {
 		t.Fatalf("info=%v missing=%v", out.Info, out.Missing)
 	}
 }

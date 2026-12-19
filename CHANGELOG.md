@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.6.0 (Plus line)
+
+* **New `overview` section in the CrowdSec insights panel:** the same six totals CrowdSec's own console shows, as a row of tiles at the top: remediation component API calls (with the number of bouncers), log processor alert sends (with API calls and heartbeats), AppSec requests (and blocked), allowlist hits (and allowed), parser events (and unparsed), and the percentage parsed with the average parsing time. All of it comes from CrowdSec's Prometheus metrics, which the panel already reads; no new request is made. AppSec shows 0 when it is not running.
+* `insights_sections` accepts `overview`; an empty list (the default) shows it together with the other sections.
+
 ## v1.5.1 (Plus line)
 
 * The Configuration card has a new look: four tiles (connection, blocking, client address, insights) with an icon and accent colour each, setting names in monospace, on/off switches, chips for lists, a "set" badge for the API key, and badges saying it is read-only and needs a restart. It adapts to light and dark themes and to phones.

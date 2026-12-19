@@ -32,7 +32,7 @@ CrowdSec integration for the [Zoraxy](https://zoraxy.aroz.org/) reverse proxy: e
 
 **Data straight from CrowdSec (optional, off by default)**
 
-- **CrowdSec insights** panel read from CrowdSec's own Prometheus metrics: active decisions, alerts, scenarios that triggered, Local API bouncers and machines, and the last community blocklist pull. Every section can be switched on or off (see [CrowdSec insights](#crowdsec-insights-optional)).
+- **CrowdSec insights** panel read from CrowdSec's own Prometheus metrics: a row of totals (remediation calls, log processor traffic, AppSec, allowlist hits, parser health), active decisions, alerts, scenarios that triggered, Local API bouncers and machines, and the last community blocklist pull. Every section can be switched on or off (see [CrowdSec insights](#crowdsec-insights-optional)).
 
 **CrowdSec options**
 
@@ -204,6 +204,7 @@ insights_sections: []          # empty = all; or pick from the list below
 
 | Section | Shows | CrowdSec metric |
 |---|---|---|
+| `overview` | a row of six totals: remediation component API calls, log processor alert sends (with API calls and heartbeats), AppSec requests and blocks, allowlist hits and how many allowed, parser events and unparsed ones, percentage parsed and average parsing time | `cs_lapi_bouncer_requests_total`, `cs_lapi_machine_requests_total`, `cs_appsec_reqs_total`, `cs_appsec_block_total`, `cs_node_wl_hits_total`, `cs_node_wl_hits_ok_total`, `cs_parser_hits_total`, `cs_parser_hits_ko_total`, `cs_parsing_time_seconds` |
 | `decisions` | active decisions by origin, action and scenario | `cs_active_decisions` |
 | `alerts` | local alerts by scenario | `cs_alerts` |
 | `scenarios` | scenarios that triggered most | `cs_bucket_overflowed_total` |

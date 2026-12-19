@@ -18,9 +18,9 @@ const (
 	BOUNCER_TYPE            = "zoraxy-crowdsec-bouncer-plus"
 
 	VERSION_MAJOR  = 1
-	VERSION_MINOR  = 5
-	VERSION_PATCH  = 1
-	VERSION_STRING = "v1.5.1"
+	VERSION_MINOR  = 6
+	VERSION_PATCH  = 0
+	VERSION_STRING = "v1.6.0"
 
 	// BOUNCER_USER_AGENT must use the name/version format expected by CrowdSec's LAPI.
 	BOUNCER_USER_AGENT = BOUNCER_TYPE + "/" + VERSION_STRING

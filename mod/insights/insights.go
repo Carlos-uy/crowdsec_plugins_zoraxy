@@ -1,5 +1,5 @@
 // Package insights reads CrowdSec's own Prometheus metrics endpoint and turns it into data the
-// plugin UI can show: active decisions, alerts, scenarios, Local API clients and the Central API.
+// plugin UI can show: a totals row, active decisions, alerts, scenarios, Local API clients and the Central API.
 //
 // Everything here is read-only and off the request path: one HTTP GET every few seconds, in its
 // own goroutine, and only while the feature is enabled. The result is an immutable Snapshot
@@ -31,6 +31,7 @@ import (
 
 // Sections that can be switched on and off independently.
 const (
+	SectionOverview  = "overview"  // cs_lapi_*_requests_total, cs_appsec_*, cs_node_wl_hits_*, cs_parser_hits_*, cs_parsing_time_seconds
 	SectionDecisions = "decisions" // cs_active_decisions
 	SectionAlerts    = "alerts"    // cs_alerts
 	SectionScenarios = "scenarios" // cs_bucket_overflowed_total
@@ -40,7 +41,7 @@ const (
 )
 
 // AllSections lists every section in display order.
-var AllSections = []string{SectionDecisions, SectionAlerts, SectionScenarios, SectionLAPI, SectionCAPI, SectionInfo}
+var AllSections = []string{SectionOverview, SectionDecisions, SectionAlerts, SectionScenarios, SectionLAPI, SectionCAPI, SectionInfo}
 
 const (
 	DefaultURL     = "http://127.0.0.1:6060/metrics"
@@ -81,6 +82,24 @@ func ValidateURL(raw string) error {
 type Count struct {
 	Name  string `json:"name"`
 	Value int64  `json:"value"`
+}
+
+// Overview is the row of totals CrowdSec's own console shows: remediation calls, log processor
+// traffic, AppSec, allowlist hits and parser health. Every field is a sum over all label values.
+type Overview struct {
+	RemediationCalls int64   `json:"remediationCalls"` // cs_lapi_bouncer_requests_total
+	Bouncers         int     `json:"bouncers"`         // distinct bouncer identities in it
+	AlertsSent       int64   `json:"alertsSent"`       // cs_lapi_machine_requests_total, POST /v1/alerts
+	MachineCalls     int64   `json:"machineCalls"`     // cs_lapi_machine_requests_total, all routes
+	Heartbeats       int64   `json:"heartbeats"`       // cs_lapi_machine_requests_total, /v1/heartbeat
+	AppSecRequests   int64   `json:"appsecRequests"`   // cs_appsec_reqs_total (0 when AppSec is not running)
+	AppSecBlocked    int64   `json:"appsecBlocked"`    // cs_appsec_block_total
+	AllowlistHits    int64   `json:"allowlistHits"`    // cs_node_wl_hits_total
+	AllowlistAllowed int64   `json:"allowlistAllowed"` // cs_node_wl_hits_ok_total
+	ParserEvents     int64   `json:"parserEvents"`     // cs_parser_hits_total
+	Unparsed         int64   `json:"unparsed"`         // cs_parser_hits_ko_total
+	ParsedPercent    float64 `json:"parsedPercent"`    // -1 when no event was read yet
+	ParseAvgMicros   float64 `json:"parseAvgMicros"`   // cs_parsing_time_seconds sum/count, -1 when unknown
 }
 
 // Decisions comes from cs_active_decisions.
@@ -140,6 +159,7 @@ type Snapshot struct {
 	UpdatedAt time.Time  `json:"updatedAt"`
 	Error     string     `json:"error,omitempty"`
 	Missing   []string   `json:"missing,omitempty"` // enabled sections the endpoint had no data for
+	Overview  *Overview  `json:"overview,omitempty"`
 	Decisions *Decisions `json:"decisions,omitempty"`
 	Alerts    *Alerts    `json:"alerts,omitempty"`
 	Scenarios *Scenarios `json:"scenarios,omitempty"`
@@ -263,6 +283,13 @@ func (c *Collector) read(ctx context.Context, rawURL string) (map[string]*dto.Me
 func Fill(out *Snapshot, fams map[string]*dto.MetricFamily, s Settings, now time.Time) {
 	miss := func(section string) { out.Missing = append(out.Missing, section) }
 
+	if s.Has(SectionOverview) {
+		if o := overview(fams); o != nil {
+			out.Overview = o
+		} else {
+			miss(SectionOverview)
+		}
+	}
 	if s.Has(SectionDecisions) {
 		if f := fams["cs_active_decisions"]; f != nil {
 			out.Decisions = decisions(f)
@@ -390,6 +417,81 @@ func alerts(f *dto.MetricFamily) *Alerts {
 func scenarios(f *dto.MetricFamily) *Scenarios {
 	names, total := tally(f, "name")
 	return &Scenarios{Overflowed: total, TopOverflowed: top(names, topLimit)}
+}
+
+// sum adds every sample of a counter family; a missing family counts as zero.
+func sum(f *dto.MetricFamily) (total int64) {
+	if f == nil {
+		return 0
+	}
+	for _, m := range f.Metric {
+		total += int64(value(m))
+	}
+	return total
+}
+
+// overview builds the totals row. It returns nil only when CrowdSec exposes none of the counters it
+// is made of, so that "metrics are off" is told apart from "the numbers are zero" (AppSec, for one,
+// has no series at all unless it is running).
+func overview(fams map[string]*dto.MetricFamily) *Overview {
+	names := []string{"cs_lapi_bouncer_requests_total", "cs_lapi_machine_requests_total", "cs_parser_hits_total", "cs_node_wl_hits_total"}
+	found := false
+	for _, n := range names {
+		if fams[n] != nil {
+			found = true
+		}
+	}
+	if !found {
+		return nil
+	}
+	o := &Overview{ParsedPercent: -1, ParseAvgMicros: -1}
+	if f := fams["cs_lapi_bouncer_requests_total"]; f != nil {
+		o.RemediationCalls = sum(f)
+		seen := map[string]bool{}
+		for _, m := range f.Metric {
+			seen[label(m, "bouncer")] = true
+		}
+		o.Bouncers = len(seen)
+	}
+	if f := fams["cs_lapi_machine_requests_total"]; f != nil {
+		for _, m := range f.Metric {
+			v := int64(value(m))
+			o.MachineCalls += v
+			switch {
+			case label(m, "route") == "/v1/heartbeat":
+				o.Heartbeats += v
+			case label(m, "route") == "/v1/alerts" && label(m, "method") == "POST":
+				o.AlertsSent += v
+			}
+		}
+	}
+	o.AppSecRequests = sum(fams["cs_appsec_reqs_total"])
+	o.AppSecBlocked = sum(fams["cs_appsec_block_total"])
+	o.AllowlistHits = sum(fams["cs_node_wl_hits_total"])
+	o.AllowlistAllowed = sum(fams["cs_node_wl_hits_ok_total"])
+	o.ParserEvents = sum(fams["cs_parser_hits_total"])
+	o.Unparsed = sum(fams["cs_parser_hits_ko_total"])
+	if o.ParserEvents > 0 {
+		ok := o.ParserEvents - o.Unparsed
+		if ok < 0 {
+			ok = 0
+		}
+		o.ParsedPercent = float64(ok) * 100 / float64(o.ParserEvents)
+	}
+	if f := fams["cs_parsing_time_seconds"]; f != nil {
+		var total float64
+		var n uint64
+		for _, m := range f.Metric {
+			if h := m.Histogram; h != nil {
+				total += h.GetSampleSum()
+				n += h.GetSampleCount()
+			}
+		}
+		if n > 0 {
+			o.ParseAvgMicros = total * 1e6 / float64(n)
+		}
+	}
+	return o
 }
 
 func age(now time.Time, unix int64) int64 {
