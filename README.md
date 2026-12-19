@@ -34,6 +34,10 @@ CrowdSec integration for the [Zoraxy](https://zoraxy.aroz.org/) reverse proxy: e
 
 - **CrowdSec insights** panel read from CrowdSec's own Prometheus metrics: a row of totals (remediation calls, log processor traffic, AppSec, allowlist hits, parser health), active decisions, alerts, scenarios that triggered, Local API bouncers and machines, and the last community blocklist pull. Every section can be switched on or off (see [CrowdSec insights](#crowdsec-insights-optional)).
 
+**AppSec / WAF (optional, off by default)**
+
+- Can also send each request that has no ban to CrowdSec's AppSec component and block it when a rule matches (see [AppSec](#appsec-waf-optional)). With `appsec_enabled: false`, the default, the plugin behaves exactly as without this feature and never contacts AppSec.
+
 **CrowdSec options**
 
 - Filter by `origins`, TLS towards the Local API, configurable refresh interval.
@@ -172,6 +176,10 @@ The settings live in `config.yaml` next to the plugin (created with mode `0600` 
 | `insights_refresh` | `30s` | How often the metrics are read (at least `5s`). |
 | `insights_sections` | `[]` | Which insights sections to show; empty means all. |
 | `language` | `en` | Language of the plugin screen: `en` (English) or `es` (Español). The visitor block page is not affected. |
+| `appsec_enabled` | `false` | Also ask CrowdSec's AppSec (WAF) about requests that have no ban (see [AppSec](#appsec-waf-optional)). Off: the plugin never contacts AppSec. |
+| `appsec_url` | `http://127.0.0.1:7422` | AppSec `listen_addr` from CrowdSec's acquisition file. Only read when `appsec_enabled` is on. |
+| `appsec_timeout` | `500ms` | How long one AppSec answer may take (`50ms` to `10s`). |
+| `appsec_on_failure` | `allow` | `allow` lets the request through when AppSec cannot answer; `block` treats it as blocked. |
 | `log_level` | `warning` | `trace`, `debug`, `info`, `warning`, `error`. |
 | `is_proxied_behind_cloudflare` | `true` | Believe `CF-Connecting-IP` when the connection comes from Cloudflare's ranges. |
 | `ip_source` | `auto` | `auto`: the address Zoraxy resolved, else the direct peer plus headers of trusted proxies. `zoraxy`: only Zoraxy's address. `headers`: ignore Zoraxy's address. |
@@ -214,6 +222,28 @@ insights_sections: []          # empty = all; or pick from the list below
 | `info` | CrowdSec's own info labels | `cs_info` |
 
 The plugin must be able to reach that address. If CrowdSec runs in Docker, publish the port or point `insights_metrics_url` at the container, and set `listen_addr` in CrowdSec's `prometheus` section so it listens on an address the plugin can reach. It is read-only: one request per interval, in the background, never in the path of a visitor's request. CrowdSec only exposes totals, so this panel has no per-address lists, and its counters restart when CrowdSec restarts.
+
+### AppSec / WAF (optional)
+
+CrowdSec's AppSec component is a WAF: it inspects each request against rules (virtual patching of known exploited vulnerabilities, generic attack rules). The plugin can ask it about every request that has no ban. It is **off by default**; turn it on in `config.yaml` and restart the plugin:
+
+```yaml
+appsec_enabled: true
+appsec_url: http://127.0.0.1:7422   # AppSec listen_addr (CrowdSec acquisition file), reachable from Zoraxy
+appsec_timeout: 500ms               # 50ms to 10s
+appsec_on_failure: allow            # allow (default) or block
+```
+
+CrowdSec side (the plugin only talks to it): install a collection such as `crowdsecurity/appsec-virtual-patching` and `crowdsecurity/appsec-generic-rules`, add an `appsec` datasource to CrowdSec's acquisition with `listen_addr`, and restart CrowdSec. The plugin authenticates with the bouncer key it already has. In Docker, `listen_addr` must be reachable from the Zoraxy container (for example `0.0.0.0:7422` on the Docker network); never publish that port to the internet.
+
+How it behaves:
+
+- **Order:** the address is checked first against the allowlist, private ranges and CrowdSec bans. Only a request that has no ban and comes from a non-exempt address is sent to AppSec, so banned and exempt addresses cost nothing.
+- **A match** blocks the request exactly like a ban: the block page in `capture` mode, a plain 403 in `deny` mode. It shows in the recent blocks with scenario `appsec` and origin `appsec`. `captcha` and `challenge` answers are treated as a block.
+- **If AppSec cannot answer** (down, slow, refuses the key): `appsec_on_failure` decides. After 5 failures in a row the plugin stops asking for 15 seconds so a dead AppSec never slows visitors, and at most 128 calls run at once.
+- **Load:** Zoraxy already asks the plugin about every request; AppSec adds one local HTTP call per checked request. The rule evaluation itself runs inside CrowdSec (see CrowdSec's [benchmark](https://docs.crowdsec.net/docs/appsec/benchmark)). Out-of-band rules, which never delay the request, work too.
+- **Limits that come from Zoraxy:** plugins are given the method, URL, headers and client address of a request, **not its body**. Rules that inspect the body (POST payloads, uploads) cannot match; the request is sent to AppSec as a bodiless GET with the real method in a header. CrowdSec's challenge action (bot detection) cannot be relayed to the browser.
+- The UI shows an **AppSec** panel (checked, blocked, allowed, could not check, average answer time) only while it is on.
 
 ### Files the plugin creates next to its binary
 

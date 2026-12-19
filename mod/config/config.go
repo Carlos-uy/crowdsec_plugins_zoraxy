@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/appsec"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/blockpage"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/clientip"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/info"
@@ -78,6 +79,17 @@ type PluginConfig struct {
 	// InsightsSections limits what is shown (overview, decisions, alerts, scenarios, lapi, capi, info). Empty = all.
 	InsightsSections []string `yaml:"insights_sections"`
 
+	// AppSec sends each request that has no ban to CrowdSec's AppSec component (its WAF) and blocks
+	// it when a rule matches. Off by default: while it is off the plugin behaves exactly as if this
+	// feature did not exist and never contacts AppSec.
+	AppSecEnabled bool `yaml:"appsec_enabled"`
+	// AppSecURL is the AppSec listen address (acquisition file of CrowdSec; default http://127.0.0.1:7422).
+	AppSecURL string `yaml:"appsec_url"`
+	// AppSecTimeout is how long one answer may take (50ms to 10s, default 500ms).
+	AppSecTimeout string `yaml:"appsec_timeout"`
+	// AppSecOnFailure is what happens when AppSec cannot answer: "allow" (default) or "block".
+	AppSecOnFailure string `yaml:"appsec_on_failure"`
+
 	LogLevel logrus.Level `yaml:"-"`
 }
 
@@ -142,6 +154,15 @@ func (p *PluginConfig) PostProcess() error {
 	}
 	if p.IPSource == "" {
 		p.IPSource = string(clientip.ModeAuto)
+	}
+	if p.AppSecURL = strings.TrimSpace(p.AppSecURL); p.AppSecURL == "" {
+		p.AppSecURL = appsec.DefaultURL
+	}
+	if p.AppSecTimeout = strings.TrimSpace(p.AppSecTimeout); p.AppSecTimeout == "" {
+		p.AppSecTimeout = appsec.DefaultTimeout
+	}
+	if p.AppSecOnFailure = strings.ToLower(strings.TrimSpace(p.AppSecOnFailure)); p.AppSecOnFailure == "" {
+		p.AppSecOnFailure = appsec.FailAllow
 	}
 	if p.Language = strings.ToLower(strings.TrimSpace(p.Language)); p.Language == "" {
 		p.Language = LangEN
@@ -218,6 +239,18 @@ func (p *PluginConfig) Validate() error {
 			errs = append(errs, fmt.Errorf("insights_sections: unknown section %q (use %s)", sec, strings.Join(insights.AllSections, ", ")))
 		}
 	}
+	// AppSec is checked only when it is on, so a typo in an unused setting never stops the plugin.
+	if p.AppSecEnabled {
+		if err := appsec.ValidateURL(p.AppSecURL); err != nil {
+			errs = append(errs, fmt.Errorf("appsec_url: %w", err))
+		}
+		if d, err := time.ParseDuration(p.AppSecTimeout); err != nil || d < appsec.MinTimeout || d > appsec.MaxTimeout {
+			errs = append(errs, fmt.Errorf("appsec_timeout must be a duration from %s to %s, like 500ms (got %q)", appsec.MinTimeout, appsec.MaxTimeout, p.AppSecTimeout))
+		}
+		if p.AppSecOnFailure != appsec.FailAllow && p.AppSecOnFailure != appsec.FailBlock {
+			errs = append(errs, fmt.Errorf("appsec_on_failure must be %s or %s (got %q)", appsec.FailAllow, appsec.FailBlock, p.AppSecOnFailure))
+		}
+	}
 	if (p.LAPICertPath == "") != (p.LAPIKeyPath == "") {
 		errs = append(errs, errors.New("lapi_cert_path and lapi_key_path must be set together"))
 	}
@@ -230,6 +263,15 @@ func (p *PluginConfig) Validate() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// AppSecSettings is the configuration of the AppSec client (used only when AppSecEnabled).
+func (p *PluginConfig) AppSecSettings() appsec.Settings {
+	d, err := time.ParseDuration(p.AppSecTimeout)
+	if err != nil || d < appsec.MinTimeout || d > appsec.MaxTimeout {
+		d, _ = time.ParseDuration(appsec.DefaultTimeout)
+	}
+	return appsec.Settings{URL: p.AppSecURL, APIKey: p.EffectiveAPIKey(), Timeout: d, OnFailure: p.AppSecOnFailure}
 }
 
 // InsightsSettings is the configuration of the metrics reader.
@@ -292,6 +334,9 @@ func (p *PluginConfig) Render() []byte {
 	w("CrowdSec insights (optional): show CrowdSec's own numbers in the UI (totals row, active decisions, alerts, scenarios,\nLocal API clients, Central API). The plugin reads CrowdSec's Prometheus endpoint (the prometheus section of\nCrowdSec's config.yaml; default http://127.0.0.1:6060/metrics). Off by default; nothing is requested while off.\ninsights_sections: overview, decisions, alerts, scenarios, lapi, capi, info (empty = all).",
 		yamlLine("insights_enabled", p.InsightsEnabled), yamlLine("insights_metrics_url", p.InsightsURL),
 		yamlLine("insights_refresh", p.InsightsRefresh), yamlLine("insights_sections", nonNil(p.InsightsSections)))
+	w("CrowdSec AppSec / WAF (optional, off by default). When on, every request that has no ban and comes from a\nnon-exempt address is also sent to CrowdSec's AppSec component, and blocked if a rule matches. While off the\nplugin works exactly as without this feature and never contacts AppSec.\nappsec_url: the AppSec listen_addr of CrowdSec's acquisition file (default http://127.0.0.1:7422); it must be\nreachable from Zoraxy, never exposed to the internet. The bouncer key (api_key) is used to authenticate.\nappsec_timeout: 50ms to 10s. appsec_on_failure: allow (let the request through) or block.\nLimits: Zoraxy gives plugins the headers and URL of a request but not its body, so rules that inspect the body\ncannot match, and the challenge (bot detection) action is treated as a block.",
+		yamlLine("appsec_enabled", p.AppSecEnabled), yamlLine("appsec_url", p.AppSecURL),
+		yamlLine("appsec_timeout", p.AppSecTimeout), yamlLine("appsec_on_failure", p.AppSecOnFailure))
 	return []byte(b.String())
 }
 

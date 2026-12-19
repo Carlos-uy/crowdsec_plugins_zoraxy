@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -291,4 +292,139 @@ func (p *Pending) Len() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return len(p.entries)
+}
+
+// --- AppSec -----------------------------------------------------------------------------------
+
+// appsecServer answers like CrowdSec's AppSec: 403 for the URI "/attack", 200 for anything else.
+func appsecServer(t *testing.T, calls *int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(calls, 1)
+		if r.Header.Get("X-Crowdsec-Appsec-Uri") == "/attack" {
+			w.WriteHeader(403)
+			w.Write([]byte(`{"action":"ban","http_status":403}`))
+			return
+		}
+		w.Write([]byte(`{"action":"allow"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func appsecRequest(t *testing.T, remote, uri string) *plugin.DynamicSniffForwardRequest {
+	t.Helper()
+	raw, _ := json.Marshal(map[string]any{"hostname": "a.example.com", "host": "a.example.com", "remote_addr": remote, "request_uri": uri,
+		"method": "GET", "proto_major": 1, "proto_minor": 1, "header": map[string][]string{"User-Agent": {"x"}}})
+	p, err := plugin.DecodeForwardRequestPayload(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &p
+}
+
+// With AppSec off (the default) nothing is asked and nothing changes: not even a client exists.
+func TestAppSecOffNeverContactsAppSec(t *testing.T) {
+	var calls int32
+	srv := appsecServer(t, &calls)
+	e := newEnv(t, func(c *config.PluginConfig) { c.AppSecURL = srv.URL }, "3.3.5") // URL set, but not enabled
+	if e.h.Manager.AppSec() != nil {
+		t.Fatal("an AppSec client exists while appsec_enabled is false")
+	}
+	e.ban(1, "ip", "203.0.113.10", "s")
+	if got := e.h.Sniff(appsecRequest(t, "203.0.113.11:1", "/attack")); got != plugin.SniffResultSkip {
+		t.Errorf("attack with AppSec off: %v, want skip", got)
+	}
+	if got := e.h.Sniff(appsecRequest(t, "203.0.113.10:1", "/ok")); got != plugin.SniffResultAccept {
+		t.Errorf("banned address: %v, want accept", got)
+	}
+	if atomic.LoadInt32(&calls) != 0 {
+		t.Fatalf("AppSec was called %d times while it is off", calls)
+	}
+}
+
+func TestAppSecOnBlocksMatchesAndAllowsTheRest(t *testing.T) {
+	var calls int32
+	srv := appsecServer(t, &calls)
+	e := newEnv(t, func(c *config.PluginConfig) { c.AppSecEnabled, c.AppSecURL = true, srv.URL; c.APIKey = "k" }, "3.3.5")
+	e.ban(1, "ip", "203.0.113.10", "crowdsecurity/ssh-bf")
+
+	if got := e.h.Sniff(appsecRequest(t, "203.0.113.11:1", "/attack")); got != plugin.SniffResultAccept {
+		t.Errorf("attack: %v, want accept (block)", got)
+	}
+	if got := e.h.Sniff(appsecRequest(t, "203.0.113.11:1", "/fine")); got != plugin.SniffResultSkip {
+		t.Errorf("normal request: %v, want skip", got)
+	}
+	// A banned address is blocked by the ban, without asking AppSec.
+	before := atomic.LoadInt32(&calls)
+	if got := e.h.Sniff(appsecRequest(t, "203.0.113.10:1", "/fine")); got != plugin.SniffResultAccept {
+		t.Errorf("banned address: %v", got)
+	}
+	if atomic.LoadInt32(&calls) != before {
+		t.Error("AppSec was asked about an address that is already banned")
+	}
+	snap := e.h.Manager.Stats.Snapshot(5)
+	if snap.BlockedTotal != 2 {
+		t.Fatalf("stats %+v", snap)
+	}
+	found := false
+	for _, b := range snap.Recent {
+		if b.Origin == "appsec" && b.Scenario == "appsec" && b.IP == "203.0.113.11" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the AppSec block is not in the recent list: %+v", snap.Recent)
+	}
+	if s := e.h.Manager.AppSecStatus(); s.Checked != 2 || s.Blocked != 1 || s.Allowed != 1 {
+		t.Errorf("appsec status %+v", s)
+	}
+}
+
+func TestAppSecIsNotAskedAboutExemptAddresses(t *testing.T) {
+	var calls int32
+	srv := appsecServer(t, &calls)
+	e := newEnv(t, func(c *config.PluginConfig) { c.AppSecEnabled, c.AppSecURL = true, srv.URL }, "3.3.5")
+	if _, err := e.h.Manager.Allow.Add("203.0.113.50"); err != nil {
+		t.Fatal(err)
+	}
+	for _, remote := range []string{"203.0.113.50:1", "192.168.1.20:1", "127.0.0.1:1"} { // allowlisted, private, loopback
+		if got := e.h.Sniff(appsecRequest(t, remote, "/attack")); got != plugin.SniffResultSkip {
+			t.Errorf("%s: %v, want skip", remote, got)
+		}
+	}
+	if atomic.LoadInt32(&calls) != 0 {
+		t.Fatalf("AppSec was called %d times for exempt addresses", calls)
+	}
+}
+
+func TestAppSecDownLetsRequestsThroughByDefaultAndBlocksWhenAsked(t *testing.T) {
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close() // nothing listens there any more
+
+	e := newEnv(t, func(c *config.PluginConfig) { c.AppSecEnabled, c.AppSecURL = true, dead.URL }, "3.3.5")
+	if got := e.h.Sniff(appsecRequest(t, "203.0.113.11:1", "/attack")); got != plugin.SniffResultSkip {
+		t.Errorf("AppSec down, on failure allow: %v, want skip", got)
+	}
+	e2 := newEnv(t, func(c *config.PluginConfig) {
+		c.AppSecEnabled, c.AppSecURL, c.AppSecOnFailure = true, dead.URL, "block"
+	}, "3.3.5")
+	if got := e2.h.Sniff(appsecRequest(t, "203.0.113.11:1", "/ok")); got != plugin.SniffResultAccept {
+		t.Errorf("AppSec down, on failure block: %v, want accept (block)", got)
+	}
+	snap := e2.h.Manager.Stats.Snapshot(3)
+	if len(snap.Recent) != 1 || snap.Recent[0].Scenario != "appsec-unavailable" {
+		t.Errorf("recent %+v", snap.Recent)
+	}
+}
+
+func TestAppSecBlockInDenyMode(t *testing.T) {
+	var calls int32
+	srv := appsecServer(t, &calls)
+	e := newEnv(t, func(c *config.PluginConfig) {
+		c.AppSecEnabled, c.AppSecURL, c.BlockMode = true, srv.URL, config.BlockModeDeny
+	}, "3.3.6")
+	if got := e.h.Sniff(appsecRequest(t, "203.0.113.11:1", "/attack")); got != plugin.SniffResultDeny {
+		t.Errorf("deny mode: %v", got)
+	}
 }

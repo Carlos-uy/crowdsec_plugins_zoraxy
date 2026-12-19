@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/appsec"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/blockpage"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/bouncer"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
@@ -55,6 +56,10 @@ type ConfigView struct {
 	InsightsURL            string   `json:"insights_metrics_url"`
 	InsightsRefresh        string   `json:"insights_refresh"`
 	InsightsSections       []string `json:"insights_sections"`
+	AppSecEnabled          bool     `json:"appsec_enabled"`
+	AppSecURL              string   `json:"appsec_url"`
+	AppSecTimeout          string   `json:"appsec_timeout"`
+	AppSecOnFailure        string   `json:"appsec_on_failure"`
 }
 
 func viewOf(c *config.PluginConfig) ConfigView {
@@ -69,6 +74,7 @@ func viewOf(c *config.PluginConfig) ConfigView {
 		LAPIInsecureSkipVerify: c.LAPIInsecureSkipVerify,
 		InsightsEnabled:        c.InsightsEnabled, InsightsURL: c.InsightsURL, InsightsRefresh: c.InsightsRefresh,
 		InsightsSections: nonNil(c.InsightsSections),
+		AppSecEnabled:    c.AppSecEnabled, AppSecURL: appsec.Redact(c.AppSecURL), AppSecTimeout: c.AppSecTimeout, AppSecOnFailure: c.AppSecOnFailure,
 	}
 }
 
@@ -147,6 +153,7 @@ type StatusResponse struct {
 	Allowlist []string           `json:"allowlist"`
 	Stats     any                `json:"stats"`
 	Insights  *insights.Snapshot `json:"insights"`
+	AppSec    appsec.Status      `json:"appsec"`
 	Update    *UpdateInfo        `json:"update,omitempty"`
 	Extra     map[string]string  `json:"extra,omitempty"`
 }
@@ -171,6 +178,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Allowlist: nonNil(m.Allow.Entries()),
 		Stats:     snap,
 		Insights:  m.Insights.Snapshot(),
+		AppSec:    m.AppSecStatus(),
 	})
 }
 

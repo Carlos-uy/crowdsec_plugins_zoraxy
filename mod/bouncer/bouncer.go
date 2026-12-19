@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/allowlist"
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/appsec"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/blockpage"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/clientip"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
@@ -51,6 +52,8 @@ type Manager struct {
 	Metrics  *metrics.MetricsHandler
 	Insights *insights.Collector
 	Updates  *update.Checker
+
+	appsec atomic.Pointer[appsec.Client] // nil while AppSec is off
 
 	cfg      atomic.Pointer[config.PluginConfig]
 	resolver atomic.Pointer[clientip.Resolver]
@@ -114,6 +117,13 @@ func (m *Manager) install(cfg *config.PluginConfig) {
 	}
 	m.cfg.Store(cfg)
 	m.resolver.Store(r)
+	if cfg.AppSecEnabled {
+		m.appsec.Store(appsec.New(cfg.AppSecSettings()))
+		m.logger.Infof("AppSec is on: requests without a ban are also checked by %s (timeout %s, on failure: %s)",
+			appsec.Redact(cfg.AppSecURL), cfg.AppSecTimeout, cfg.AppSecOnFailure)
+	} else {
+		m.appsec.Store(nil)
+	}
 	m.logger.SetLevel(cfg.LogLevel)
 	m.Page.Invalidate()
 	if cfg.BlockMode == config.BlockModeDeny && !m.DenySupported() {
@@ -124,6 +134,17 @@ func (m *Manager) install(cfg *config.PluginConfig) {
 
 // Config returns the active configuration. The value is never modified; use Clone to change it.
 func (m *Manager) Config() *config.PluginConfig { return m.cfg.Load() }
+
+// AppSec returns the AppSec client, or nil while AppSec is off.
+func (m *Manager) AppSec() *appsec.Client { return m.appsec.Load() }
+
+// AppSecStatus is what the UI shows about AppSec.
+func (m *Manager) AppSecStatus() appsec.Status {
+	if c := m.appsec.Load(); c != nil {
+		return c.Status()
+	}
+	return appsec.Status{}
+}
 
 // Resolver returns the active client-address resolver.
 func (m *Manager) Resolver() *clientip.Resolver { return m.resolver.Load() }

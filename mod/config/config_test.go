@@ -335,3 +335,40 @@ func TestLanguageDefaultsToEnglishAndIsNormalised(t *testing.T) {
 		t.Fatal("the language is not written to the file")
 	}
 }
+
+func TestAppSecIsOffByDefaultAndCheckedOnlyWhenOn(t *testing.T) {
+	c := &PluginConfig{APIKey: "k", AgentUrl: "http://127.0.0.1:8080"}
+	if err := c.PostProcess(); err != nil {
+		t.Fatal(err)
+	}
+	if c.AppSecEnabled || c.AppSecURL != "http://127.0.0.1:7422" || c.AppSecTimeout != "500ms" || c.AppSecOnFailure != "allow" {
+		t.Fatalf("defaults: %+v", c)
+	}
+	// Bad values do nothing while the feature is off...
+	c.AppSecURL, c.AppSecTimeout, c.AppSecOnFailure = "nope", "soon", "maybe"
+	if err := c.Validate(); err != nil {
+		t.Fatalf("an unused AppSec setting stopped the plugin: %v", err)
+	}
+	// ...and are all reported once it is on.
+	c.AppSecEnabled = true
+	err := c.Validate()
+	if err == nil || !strings.Contains(err.Error(), "appsec_url") || !strings.Contains(err.Error(), "appsec_timeout") || !strings.Contains(err.Error(), "appsec_on_failure") {
+		t.Fatalf("got %v", err)
+	}
+	for _, d := range []string{"10ms", "11s"} {
+		c.AppSecURL, c.AppSecOnFailure, c.AppSecTimeout = "http://127.0.0.1:7422", "block", d
+		if c.Validate() == nil {
+			t.Errorf("timeout %s accepted", d)
+		}
+	}
+	c.AppSecTimeout = "250ms"
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if st := c.AppSecSettings(); st.Timeout.Milliseconds() != 250 || st.OnFailure != "block" {
+		t.Fatalf("%+v", st)
+	}
+	if !strings.Contains(string(c.Render()), "appsec_enabled: true") {
+		t.Fatal("not written to the file")
+	}
+}

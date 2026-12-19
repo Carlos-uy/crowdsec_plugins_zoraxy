@@ -47,6 +47,13 @@
     </div>
   </section>
 
+  <section class="panel" id="appsec-panel" style="display:none">
+    <h2>AppSec (WAF)</h2>
+    <p class="hint" id="as-hint"></p>
+    <div class="cards" id="as-cards"></div>
+    <div id="as-msg"></div>
+  </section>
+
   <section class="panel" id="insights-panel" style="display:none">
     <h2>CrowdSec insights</h2>
     <p class="hint" id="ins-hint"></p>
@@ -230,6 +237,22 @@ function overviewStrip(o) {
     '<div class="ov-val">' + esc(t[3]) + '</div><div class="ov-sub">' + esc(t[4]) + '</div></div>').join('') + '</div>';
 }
 
+function renderAppSec(s) {
+  const panel = $('appsec-panel'), a = s.appsec || {};
+  if (!a.enabled) { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  $('as-hint').innerHTML = L('Every request without a ban is also checked by CrowdSec\'s AppSec at <code>', 'Cada petición sin bloqueo se comprueba además con el AppSec de CrowdSec en <code>') + esc(a.url) +
+    L('</code> (timeout ' + esc(a.timeout) + ', on failure: ' + esc(a.onFailure) + '). Zoraxy does not hand the request body to plugins, so rules that inspect the body cannot match.',
+      '</code> (tiempo máximo ' + esc(a.timeout) + ', si falla: ' + esc(a.onFailure) + '). Zoraxy no entrega el cuerpo de la petición a los plugins, así que las reglas que lo inspeccionan no pueden coincidir.');
+  $('as-cards').innerHTML = card(fmt(a.checked), L('Checked', 'Comprobadas'), 'blue') + card(fmt(a.blocked), L('Blocked by AppSec', 'Bloqueadas por AppSec'), 'red') +
+    card(fmt(a.allowed), L('Allowed', 'Permitidas'), 'green') + card(fmt(a.failures), L('Could not check', 'Sin poder comprobar'), 'amber') +
+    card(a.checked ? a.avgMillis.toFixed(1) + ' ms' : '–', L('Average answer time', 'Tiempo medio de respuesta'), 'blue');
+  let m = '';
+  if (a.circuitOpen) m = '<div class="ui warning message"><b>' + L('AppSec is not answering.', 'AppSec no responde.') + '</b> ' + L('Requests go on without it for a few seconds before trying again.', 'Las peticiones siguen sin él unos segundos antes de reintentar.') + ' ' + esc(a.lastError || '') + '</div>';
+  else if (a.lastError && (!a.lastOkAt || a.lastOkAt < a.lastErrorAt)) m = '<div class="ui warning message"><b>' + L('Last problem:', 'Último problema:') + '</b> ' + esc(a.lastError) + ' (' + esc(ago(a.lastErrorAt)) + ')</div>';
+  $('as-msg').innerHTML = m;
+}
+
 function renderInsights(s) {
   const panel = $('insights-panel');
   const cfg = s.config || {};
@@ -319,6 +342,10 @@ function renderConfig(s) {
       ['insights_enabled', onoff(c.insights_enabled)], ['insights_metrics_url', text(c.insights_metrics_url)],
       ['insights_refresh', text(c.insights_refresh)], ['insights_sections', chips(c.insights_sections, L('all sections', 'todas las secciones'))],
     ]],
+    ['teal', 'shieldoff', 'AppSec (WAF)', L('Optional: also ask CrowdSec\'s WAF about each request', 'Opcional: consultar también el WAF de CrowdSec en cada petición'), [
+      ['appsec_enabled', onoff(c.appsec_enabled)], ['appsec_url', text(c.appsec_url)],
+      ['appsec_timeout', text(c.appsec_timeout)], ['appsec_on_failure', '<span class="chip">' + esc(c.appsec_on_failure || '-') + '</span>'],
+    ]],
     ['purple', 'globe2', L('Interface and logs', 'Interfaz y registro'), L('Language of this screen and log detail', 'Idioma de esta pantalla y nivel de detalle del registro'), [
       ['language', '<span class="chip strong">' + esc(c.language === 'es' ? 'es · Español' : 'en · English') + '</span>'],
       ['log_level', '<span class="chip">' + esc(c.log_level || '-') + '</span>'],
@@ -403,6 +430,7 @@ $('bd-summary').textContent = LANG === 'es'
     return '<tr><td>' + esc(e) + '</td><td>' + info + '</td><td class="act"><button class="ui mini button" data-rm="' + esc(e) + '">' + L('Remove', 'Quitar') + '</button></td></tr>';
   }).join('') || '<tr><td colspan="3" class="empty">' + L('The allowlist is empty.', 'La lista de permitidos está vacía.') + '</td></tr>';
 
+  renderAppSec(s);
   renderInsights(s);
   $('bp-info').textContent = s.blockPage ? L('In use: ', 'En uso: ') + bpSrc(s.blockPage.source) + (s.blockPage.path ? ' – ' + s.blockPage.path : '') : '';
   renderConfig(s);

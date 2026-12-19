@@ -227,3 +227,27 @@ func TestStatusReportsTheInterfaceLanguage(t *testing.T) {
 		t.Fatalf("Spanish: %q", got)
 	}
 }
+
+func TestStatusShowsAppSecOnlyWhenOn(t *testing.T) {
+	get := func(mut func(*config.PluginConfig)) StatusResponse {
+		_, h := newServerWith(t, mut)
+		var st StatusResponse
+		if err := json.Unmarshal(do(h, http.MethodGet, "/api/status", "").Body.Bytes(), &st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	off := get(func(c *config.PluginConfig) {})
+	if off.AppSec.Enabled || off.Config.AppSecEnabled {
+		t.Fatalf("AppSec must start off: %+v", off.AppSec)
+	}
+	on := get(func(c *config.PluginConfig) {
+		c.AppSecEnabled, c.AppSecURL, c.AppSecOnFailure = true, "http://user:pw@127.0.0.1:7422/", "block"
+	})
+	if !on.AppSec.Enabled || on.AppSec.OnFailure != "block" || !on.Config.AppSecEnabled {
+		t.Fatalf("%+v", on.AppSec)
+	}
+	if b, _ := json.Marshal(on); strings.Contains(string(b), "pw@") {
+		t.Fatal("credentials in the URL leaked into the status")
+	}
+}

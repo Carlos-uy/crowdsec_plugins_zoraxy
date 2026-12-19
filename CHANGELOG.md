@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.0 (Plus line)
+
+* **Optional AppSec (WAF) support, off by default.** New settings `appsec_enabled` (default `false`), `appsec_url` (default `http://127.0.0.1:7422`), `appsec_timeout` (default `500ms`) and `appsec_on_failure` (`allow` default, or `block`). While `appsec_enabled` is false the plugin works exactly as before and never contacts AppSec; its settings are not even validated.
+* When on, a request with no ban from a non-exempt address is also checked by CrowdSec's AppSec. A match blocks it like a ban (block page or deny), recorded with scenario and origin `appsec`. If AppSec cannot answer, `appsec_on_failure` decides; after 5 failures in a row it is left alone for 15 seconds, at most 128 calls run at once, and `X-Crowdsec-Appsec-*` headers sent by visitors are never passed on.
+* New AppSec panel in the UI (shown only while on) and an "AppSec (WAF)" tile in the Configuration card, in English and Spanish.
+* Limits that come from Zoraxy: plugins do not receive the request body, so body rules cannot match; the challenge action is treated as a block.
+
 ## v1.7.0 (Plus line)
 
 * **The plugin screen is available in English and Spanish.** New setting `language: en | es` in `config.yaml` (default `en`; anything else is rejected at start-up). It translates every label, table, message and the overview tiles. The Configuration card shows the language in a new "Interface and logs" tile, together with `log_level`.

@@ -1,9 +1,12 @@
 package dynamiccapture
 
 import (
+	"context"
 	"net/http"
+	"net/netip"
 	"strings"
 
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/appsec"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/bouncer"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/clientip"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/config"
@@ -63,6 +66,12 @@ func (h *Handler) Sniff(dsfr *plugin.DynamicSniffForwardRequest) (result plugin.
 	decision := m.Cache().GetBanAddr(addr)
 	if decision == nil {
 		h.Logger.Debugf("No decision found for IP: %s (%s)", addr, source)
+		// Only when AppSec is switched on: the request has no ban, so ask the WAF about it.
+		if c := m.AppSec(); c != nil {
+			if res, blocked := h.checkAppSec(c, dsfr, addr, host); blocked {
+				return res
+			}
+		}
 		return plugin.SniffResultSkip // Skip the request if there is no decision
 	}
 	if why := m.Exempt(addr); why != "" {
@@ -78,6 +87,42 @@ func (h *Handler) Sniff(dsfr *plugin.DynamicSniffForwardRequest) (result plugin.
 	}
 	h.Pending.Put(dsfr.GetRequestUUID(), BlockInfo{IP: addr.String(), Scenario: deref(decision.Scenario)})
 	return plugin.SniffResultAccept // Accept the request to be handled by the Capture handler
+}
+
+// checkAppSec asks CrowdSec's AppSec about a request that has no ban. blocked is false when the
+// request may go on (allowed, exempt, or AppSec could not answer and appsec_on_failure is allow).
+func (h *Handler) checkAppSec(c *appsec.Client, dsfr *plugin.DynamicSniffForwardRequest, addr netip.Addr, host string) (result plugin.SniffResult, blocked bool) {
+	m := h.Manager
+	if why := m.Exempt(addr); why != "" {
+		return plugin.SniffResultSkip, false // an exempt address is never blocked, so there is nothing to ask
+	}
+	v := c.Check(context.Background(), appsec.Request{
+		IP: addr.String(), Method: dsfr.Method, URI: dsfr.RequestURI, Host: dsfr.Host,
+		UserAgent: first(dsfr.Header, "User-Agent"), HTTPVersion: dsfr.ProtoMajor*10 + dsfr.ProtoMinor, Header: dsfr.Header,
+	})
+	if v.Failed {
+		h.Logger.Warnf("AppSec could not check %s for host %q: %s", dsfr.RequestURI, dsfr.Hostname, v.Reason)
+	}
+	if !v.Blocked {
+		return plugin.SniffResultSkip, false
+	}
+	origin := appsec.ScenarioBlocked
+	m.Stats.Blocked(stats.Block{IP: addr.String(), Host: host, Scenario: v.Scenario(), Origin: origin})
+	m.Metrics.MarkRequestDropped(host, &models.Decision{Origin: &origin})
+	if m.EffectiveBlockMode() == config.BlockModeDeny {
+		return dsfr.Deny(http.StatusForbidden, denyReason(v.Scenario())), true
+	}
+	h.Pending.Put(dsfr.GetRequestUUID(), BlockInfo{IP: addr.String(), Scenario: v.Scenario()})
+	return plugin.SniffResultAccept, true
+}
+
+func first(h map[string][]string, name string) string {
+	for k, v := range h {
+		if strings.EqualFold(k, name) && len(v) > 0 {
+			return v[0]
+		}
+	}
+	return ""
 }
 
 func (h *Handler) record(host, ip string, d *models.Decision) {
