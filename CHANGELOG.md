@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.9.1 (Plus line)
+
+* **CrowdSec insights panel reorganised** into three blocks: Decisions (with the total and the action as a label next to it), Activity (alerts and most triggered scenarios) and Health.
+* **Bars show the share of the total** (with the percentage next to the count) instead of the size relative to the largest one, and **their colour follows how full they are**: blue when small, through green and amber, to red when one item holds most of the total.
+* Each list shows its top 6 plus an "Others" row with the rest, so the cards keep the same height. The `crowdsecurity/` prefix is hidden (the full name is in the tooltip); other authors are shown in full.
+* "Central API errors" is now a status line: green when there are none, a list of errors only when there are.
+* Numbers use the same thousands separator everywhere (Spanish used to leave it out for 4-digit figures).
+
 ## v1.9.0 (Plus line)
 
 * **The allowlist now lives in `config.yaml`** (new `allowlist` setting: IPs, CIDR ranges and DDNS host names), like every other setting. It could be lost or changed by mistake from the UI; now it is only edited in the file, and the UI panel shows it read-only (with what each host name resolves to). Restart the plugin to apply changes.

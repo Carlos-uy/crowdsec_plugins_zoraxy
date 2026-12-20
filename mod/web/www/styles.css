@@ -57,9 +57,19 @@ details summary { cursor: pointer; margin: .4em 0; opacity: .85; }
 .bars { display: flex; flex-direction: column; gap: .55em; }
 .bar-top { display: flex; justify-content: space-between; gap: 1em; font-size: .9em; }
 .bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.bar-n { font-variant-numeric: tabular-nums; opacity: .8; }
+.bar-n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-p { opacity: .6; font-size: .85em; margin-left: .55em; }
+.bar-name.dim { opacity: .65; }
 .bar-track { height: 7px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: .2em; }
-.bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #3b82f6, #22c55e); }
+.bar-fill { height: 100%; border-radius: 99px; background: #3b82f6; transition: width .3s, background-color .3s; }
+.hint.sub { margin: 0 0 .7em; font-size: .85em; }
+.grp { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; flex-wrap: wrap; margin: 1.4em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--line); }
+.grp h2 { margin: 0; font-size: 1.05em; }
+.grp b { font-size: 1.25em; }
+.chip { display: inline-block; padding: .05em .7em; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); font-size: .85em; }
+.status { padding: .7em 1em; border-radius: var(--radius); border: 1px solid var(--line); }
+.status.ok { border-color: rgba(34,197,94,.5); background: rgba(34,197,94,.1); }
+.status.bad { border-color: rgba(239,68,68,.5); background: rgba(239,68,68,.1); }
 
 /* Narrow screens: a table keeps a readable minimum width and its box scrolls sideways, instead of
    squeezing every column until the text breaks letter by letter. */

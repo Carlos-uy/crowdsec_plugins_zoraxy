@@ -131,7 +131,8 @@
 const $ = id => document.getElementById(id);
 const csrf = () => (document.querySelector('meta[name="zoraxy.csrf.Token"]') || {}).content || '';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = n => Number(n || 0).toLocaleString(LANG === 'es' ? 'es' : undefined);
+const fmt = n => Number(n || 0).toLocaleString(LANG === 'es' ? 'es' : undefined, { useGrouping: 'always' });
+const pct = (x, t) => t > 0 ? (100 * x / t).toLocaleString(LANG === 'es' ? 'es' : undefined, { maximumFractionDigits: x / t < .1 ? 1 : 0 }) + ' %' : '';
 let msgTimer;
 let LANG = 'en';
 const L = (en, es) => LANG === 'es' ? es : en;
@@ -195,21 +196,36 @@ function card(value, label, tone) {
   return '<div class="card ' + (tone || '') + '"><div class="value">' + esc(value) + '</div><div class="label">' + esc(label) + '</div></div>';
 }
 
-function bars(list, other) {
+// Bar colour follows how full the bar is: blue when small, through amber, to red when one item holds most of the total.
+function fillColor(p) {
+  const h = p < .5 ? 205 - 165 * (p / .5) : 40 - 40 * Math.min(1, (p - .5) / .3);
+  return 'hsl(' + Math.round(h) + ' 80% 50%)';
+}
+const shortName = n => String(n).replace(/^crowdsecurity\//, '');
+// list: [{name, count}]. total: the real total when known (the rest is shown as "Others"); max rows shown: limit.
+function bars(list, other, total, limit) {
   list = list.slice();
-  if (other) list.push({ name: L('other scenarios', 'otros escenarios'), count: other });
+  limit = limit || 6;
+  let rest = other || 0;
+  if (list.length > limit) { rest += list.slice(limit).reduce((a, x) => a + x.count, 0); list = list.slice(0, limit); }
+  const shown = list.reduce((a, x) => a + x.count, 0);
+  if (total > shown + rest) rest = total - shown;
+  const all = shown + rest;
+  if (rest > 0) list.push({ name: L('Others', 'Otros'), count: rest, other: true });
   if (!list.length) return '<div class="hint">' + L('No data yet', 'Sin datos todavía') + '</div>';
-  const max = Math.max.apply(null, list.map(x => x.count));
-  return list.map(x => '<div class="bar"><div class="bar-top"><span class="bar-name" title="' + esc(x.name) + '">' + esc(x.name) +
-    '</span><span class="bar-n">' + fmt(x.count) + '</span></div><div class="bar-track"><div class="bar-fill" style="width:' +
-    Math.max(2, Math.round(100 * x.count / max)) + '%"></div></div></div>').join('');
+  return list.map(x => {
+    const p = x.count / all;
+    return '<div class="bar"><div class="bar-top"><span class="bar-name' + (x.other ? ' dim' : '') + '" title="' + esc(x.name) + '">' + esc(x.other ? x.name : shortName(x.name)) +
+      '</span><span class="bar-n">' + fmt(x.count) + '<span class="bar-p">' + pct(x.count, all) + '</span></span></div><div class="bar-track"><div class="bar-fill" style="width:' +
+      Math.max(2, Math.round(100 * p)) + '%;background:' + (x.other ? 'var(--line)' : fillColor(p)) + '"></div></div></div>';
+  }).join('');
 }
 
 const dur = sec => {
   if (sec == null || sec < 0) return L('never', 'nunca');
   return rel(sec);
 };
-const asBars = l => bars((l || []).map(x => ({ name: x.name, count: x.value })), 0);
+const asBars = (l, total) => bars((l || []).map(x => ({ name: x.name, count: x.value })), 0, total);
 const secName = x => ({ overview: L('totals', 'totales'), decisions: L('active decisions', 'decisiones activas'), alerts: L('alerts', 'alertas'), scenarios: L('scenarios', 'escenarios'), lapi: L('Local API', 'API local'), capi: L('Central API', 'API central'), info: 'info' })[x] || x;
 
 function clientTable(list, cols) {
@@ -281,14 +297,24 @@ function renderInsights(s) {
     else h += card(L('no data', 'sin datos'), L('Community list pulled', 'Lista comunitaria descargada'), 'green');
   }
   h += '</div>';
-  const cols = [];
-  if (n.decisions) cols.push('<div><h3>' + L('Decisions by origin', 'Decisiones por origen') + '</h3>' + asBars(n.decisions.byOrigin) + '</div>',
-    '<div><h3>' + L('Decisions by action', 'Decisiones por acción') + '</h3>' + asBars(n.decisions.byAction) + '</div>',
-    '<div><h3>' + L('Decisions by scenario', 'Decisiones por escenario') + '</h3>' + asBars(n.decisions.byReason) + '</div>');
-  if (n.alerts) cols.push('<div><h3>' + L('Alerts by scenario', 'Alertas por escenario') + '</h3>' + asBars(n.alerts.byReason) + '</div>');
-  if (n.scenarios) cols.push('<div><h3>' + L('Most triggered scenarios', 'Escenarios más activados') + '</h3>' + asBars(n.scenarios.topOverflowed) + '</div>');
-  if (n.capi) cols.push('<div><h3>' + L('Central API errors', 'Errores de la API central') + '</h3>' + (n.capi.errors && n.capi.errors.some(e => e.value) ? asBars(n.capi.errors) : '<div class="hint">' + L('None since CrowdSec started', 'Ninguno desde que arrancó CrowdSec') + '</div>') + '</div>');
-  if (cols.length) h += '<div class="two-col inner">' + cols.join('') + '</div>';
+  const card2 = (title, sub, body) => '<div><h3>' + title + '</h3><p class="hint sub">' + sub + '</p>' + body + '</div>';
+  if (n.decisions) {
+    const acts = (n.decisions.byAction || []).map(a => '<span class="chip">' + esc(a.name) + ' · ' + pct(a.value, n.decisions.total) + '</span>').join(' ');
+    h += '<div class="grp"><h2>' + L('Decisions', 'Decisiones') + '</h2><span><b>' + fmt(n.decisions.total) + '</b> ' + L('active', 'activas') + ' ' + acts + '</span></div>';
+    h += '<div class="two-col inner">' +
+      card2(L('By origin', 'Por origen'), L('Who created the decision', 'Quién generó la decisión'), asBars(n.decisions.byOrigin, n.decisions.total)) +
+      card2(L('By scenario', 'Por escenario'), L('Top 6 of the active decisions', 'Top 6 de las decisiones activas'), asBars(n.decisions.byReason, n.decisions.total)) + '</div>';
+  }
+  const act = [];
+  if (n.alerts) act.push(card2(L('Alerts by scenario', 'Alertas por escenario'), L('Sent since CrowdSec started', 'Enviadas desde que arrancó CrowdSec'), asBars(n.alerts.byReason, n.alerts.total)));
+  if (n.scenarios) act.push(card2(L('Most triggered scenarios', 'Escenarios más activados'), L('Overflows since CrowdSec started', 'Desbordes desde que arrancó CrowdSec'), asBars(n.scenarios.topOverflowed, n.scenarios.overflowed)));
+  if (act.length) h += '<div class="grp"><h2>' + L('Activity', 'Actividad') + '</h2></div><div class="two-col inner">' + act.join('') + '</div>';
+  if (n.capi) {
+    const errs = n.capi.errors && n.capi.errors.some(e => e.value);
+    h += '<div class="grp"><h2>' + L('Health', 'Salud') + '</h2></div>' + (errs
+      ? '<div class="status bad"><b>' + L('Central API errors since CrowdSec started', 'Errores de la API central desde que arrancó CrowdSec') + '</b>' + asBars(n.capi.errors) + '</div>'
+      : '<div class="status ok">' + L('Central API: no errors since CrowdSec started', 'API central: sin errores desde que arrancó CrowdSec') + '</div>');
+  }
   if (n.lapi) {
     h += '<h3 style="margin-top:1.2em">' + L('Bouncers talking to the Local API', 'Bouncers que hablan con la API local') + '</h3>' + clientTable(n.lapi.bouncers, [
       { h: 'Bouncer', f: r => esc(r.name) }, { h: L('Requests', 'Solicitudes'), num: 1, f: r => fmt(r.requests) },
