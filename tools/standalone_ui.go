@@ -42,7 +42,6 @@ func main() {
 		logrus.Fatalf("Failed to create manager: %v", err)
 	}
 	manager.Start(ctx)
-	web.DisableCSRFCheck() // no Zoraxy in front of this tool to add the header
 	web.InitWebServer(logger, g, ctx, PORT, manager)
 
 	// Handle signals

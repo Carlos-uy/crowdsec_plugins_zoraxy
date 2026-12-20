@@ -96,42 +96,6 @@ func writeErr(w http.ResponseWriter, status int, err error) {
 	writeJSON(w, status, map[string]string{"error": err.Error()})
 }
 
-// csrfHeader is set by Zoraxy on every request it proxies to the plugin UI (after its own CSRF
-// check of the browser request). A page on another site cannot add a custom header to a request
-// aimed at the plugin without a CORS preflight, which the plugin never answers, so requiring it
-// keeps cross-site requests from changing anything.
-const csrfHeader = "X-Zoraxy-Csrf"
-
-var csrfRequired = true
-
-// DisableCSRFCheck turns the header check off. Only the standalone UI tool, which runs without
-// Zoraxy in front of it, calls this.
-func DisableCSRFCheck() { csrfRequired = false }
-
-// checkCSRF writes a 403 and returns false when a state-changing request did not come through Zoraxy.
-func checkCSRF(w http.ResponseWriter, r *http.Request) bool {
-	if !csrfRequired || r.Header.Get(csrfHeader) != "" {
-		return true
-	}
-	writeErr(w, http.StatusForbidden, errors.New("missing "+csrfHeader+" header: use the plugin UI inside Zoraxy"))
-	return false
-}
-
-// post wraps a handler so that only POST is accepted, and only through Zoraxy.
-func post(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			w.Header().Set("Allow", http.MethodPost)
-			writeErr(w, http.StatusMethodNotAllowed, errors.New("use POST"))
-			return
-		}
-		if !checkCSRF(w, r) {
-			return
-		}
-		h(w, r)
-	}
-}
-
 func get(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -146,16 +110,17 @@ func get(h http.HandlerFunc) http.HandlerFunc {
 // StatusResponse is what /api/status returns.
 type StatusResponse struct {
 	bouncer.Status
-	Version   string             `json:"version"`
-	BlockPage blockpage.Info     `json:"blockPage"`
-	Config    ConfigView         `json:"config"`
-	Hosts     any                `json:"allowHosts"`
-	Allowlist []string           `json:"allowlist"`
-	Stats     any                `json:"stats"`
-	Insights  *insights.Snapshot `json:"insights"`
-	AppSec    appsec.Status      `json:"appsec"`
-	Update    *UpdateInfo        `json:"update,omitempty"`
-	Extra     map[string]string  `json:"extra,omitempty"`
+	Version     string             `json:"version"`
+	BlockPage   blockpage.Info     `json:"blockPage"`
+	Config      ConfigView         `json:"config"`
+	Hosts       any                `json:"allowHosts"`
+	Allowlist   []string           `json:"allowlist"`
+	AllowLegacy []string           `json:"allowLegacy"` // entries still read from an old allowlist.json
+	Stats       any                `json:"stats"`
+	Insights    *insights.Snapshot `json:"insights"`
+	AppSec      appsec.Status      `json:"appsec"`
+	Update      *UpdateInfo        `json:"update,omitempty"`
+	Extra       map[string]string  `json:"extra,omitempty"`
 }
 
 // UpdateInfo is the result of the (cached) version check.
@@ -170,15 +135,16 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	m := s.Manager
 	snap := m.Stats.Snapshot(15)
 	writeJSON(w, http.StatusOK, StatusResponse{
-		Status:    m.Status(),
-		Version:   info.VERSION_STRING,
-		BlockPage: m.Page.Status(),
-		Config:    viewOf(m.Config()),
-		Hosts:     m.Allow.Hosts(),
-		Allowlist: nonNil(m.Allow.Entries()),
-		Stats:     snap,
-		Insights:  m.Insights.Snapshot(),
-		AppSec:    m.AppSecStatus(),
+		Status:      m.Status(),
+		Version:     info.VERSION_STRING,
+		BlockPage:   m.Page.Status(),
+		Config:      viewOf(m.Config()),
+		Hosts:       m.Allow.Hosts(),
+		Allowlist:   nonNil(m.Allow.Entries()),
+		AllowLegacy: nonNil(m.AllowLegacy()),
+		Stats:       snap,
+		Insights:    m.Insights.Snapshot(),
+		AppSec:      m.AppSecStatus(),
 	})
 }
 
@@ -198,24 +164,6 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleConfigGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, viewOf(s.Manager.Config()))
-}
-
-func (s *Server) handleAllowAdd(w http.ResponseWriter, r *http.Request) {
-	entry, err := s.Manager.Allow.Add(r.URL.Query().Get("ip"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "entry": entry})
-}
-
-func (s *Server) handleAllowRemove(w http.ResponseWriter, r *http.Request) {
-	removed, err := s.Manager.Allow.Remove(r.URL.Query().Get("ip"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": removed})
 }
 
 func (s *Server) handleCheck(w http.ResponseWriter, r *http.Request) {
@@ -248,8 +196,6 @@ func (s *Server) Handler(mux *http.ServeMux) {
 	mux.HandleFunc(p+"status", get(s.handleStatus))
 	mux.HandleFunc(p+"version", get(s.handleVersion))
 	mux.HandleFunc(p+"config", get(s.handleConfigGet))
-	mux.HandleFunc(p+"allow-add", post(s.handleAllowAdd))
-	mux.HandleFunc(p+"allow-remove", post(s.handleAllowRemove))
 	mux.HandleFunc(p+"check-ip", get(s.handleCheck))
 	mux.HandleFunc(p+"block-page", get(s.handleBlockPage))
 }

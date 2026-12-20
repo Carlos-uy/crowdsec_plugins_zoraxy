@@ -45,26 +45,31 @@ func newServerWith(t *testing.T, mut func(*config.PluginConfig)) (*Server, http.
 
 func do(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
-	req.Header.Set(csrfHeader, "test-token") // what Zoraxy adds to every proxied request
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
 }
 
-func TestStateChangingEndpointsArePOSTOnly(t *testing.T) {
-	_, h := newServer(t)
-	for _, p := range []string{"/api/allow-add?ip=203.0.113.1", "/api/allow-remove?ip=203.0.113.1", "/api/config"} {
-		if p != "/api/config" {
-			if rec := do(h, http.MethodGet, p, ""); rec.Code != http.StatusMethodNotAllowed {
-				t.Errorf("GET %s = %d", p, rec.Code)
+// The plugin UI never changes anything: every endpoint is GET-only and the old write endpoints are gone.
+func TestAPIIsReadOnly(t *testing.T) {
+	s, h := newServer(t)
+	for _, p := range []string{"/api/status", "/api/version", "/api/config", "/api/check-ip?ip=203.0.113.1", "/api/block-page"} {
+		for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+			if rec := do(h, m, p, "{}"); rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("%s %s = %d, want 405", m, p, rec.Code)
 			}
 		}
 	}
-	if rec := do(h, http.MethodPut, "/api/config", "{}"); rec.Code != http.StatusMethodNotAllowed {
-		t.Errorf("PUT config = %d", rec.Code)
+	for _, p := range []string{"/api/allow-add?ip=203.0.113.9", "/api/allow-remove?ip=203.0.113.9", "/api/settings", "/api/refresh"} {
+		if rec := do(h, http.MethodPost, p, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("POST %s = %d, want 404", p, rec.Code)
+		}
 	}
-	if rec := do(h, http.MethodPost, "/api/status", ""); rec.Code != http.StatusMethodNotAllowed {
-		t.Errorf("POST status = %d", rec.Code)
+	if len(s.Manager.Allow.Entries()) != 0 {
+		t.Error("a request changed the allowlist")
+	}
+	if _, err := os.Stat("config.yaml"); err == nil {
+		t.Error("the API wrote config.yaml")
 	}
 }
 
@@ -104,36 +109,6 @@ func TestConfigurationCannotBeChangedThroughTheAPI(t *testing.T) {
 	}
 }
 
-// A request that did not come through Zoraxy (no X-Zoraxy-Csrf header) must not change anything.
-func TestStateChangesNeedTheZoraxyCSRFHeader(t *testing.T) {
-	s, h := newServer(t)
-	raw := func(target string) int {
-		req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(""))
-		req.Header.Set("Origin", "https://evil.example")
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		return rec.Code
-	}
-	for _, target := range []string{"/api/allow-add?ip=203.0.113.9", "/api/allow-remove?ip=203.0.113.9"} {
-		if code := raw(target); code != http.StatusForbidden {
-			t.Errorf("%s without the header = %d, want 403", target, code)
-		}
-	}
-	if len(s.Manager.Allow.Entries()) != 0 {
-		t.Error("a request without the header changed the state")
-	}
-	if rec := do(h, http.MethodPost, "/api/allow-add?ip=203.0.113.9", ""); rec.Code != 200 {
-		t.Errorf("with the header = %d", rec.Code)
-	}
-	// reads stay open: they change nothing
-	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != 200 {
-		t.Errorf("GET status without the header = %d", rec.Code)
-	}
-}
-
 func TestAllowlistAndCheck(t *testing.T) {
 	s, h := newServer(t)
 	s.Manager.Cache().Apply(&models.DecisionsStreamResponse{New: []*models.Decision{{
@@ -152,18 +127,22 @@ func TestAllowlistAndCheck(t *testing.T) {
 	if !res.Banned || res.Exempt != "" || res.Scenario != "x/y" {
 		t.Errorf("check = %+v", res)
 	}
-	if rec := do(h, http.MethodPost, "/api/allow-add?ip=203.0.113.10", ""); rec.Code != 200 {
-		t.Fatalf("add = %d %s", rec.Code, rec.Body)
+	if err := s.Manager.Allow.Set([]string{"203.0.113.10"}); err != nil {
+		t.Fatal(err)
 	}
 	get()
 	if res.Exempt != "allowlist" {
-		t.Errorf("check after add = %+v", res)
+		t.Errorf("check with the entry = %+v", res)
 	}
-	if rec := do(h, http.MethodPost, "/api/allow-add?ip=0.0.0.0/0", ""); rec.Code != http.StatusBadRequest {
-		t.Errorf("a range matching everyone was accepted: %d", rec.Code)
+	if err := s.Manager.Allow.Set([]string{"0.0.0.0/0"}); err == nil {
+		t.Error("a range matching everyone was accepted")
 	}
-	if rec := do(h, http.MethodPost, "/api/allow-remove?ip=203.0.113.10", ""); rec.Code != 200 {
-		t.Errorf("remove = %d", rec.Code)
+	if err := s.Manager.Allow.Set(nil); err != nil {
+		t.Fatal(err)
+	}
+	get()
+	if res.Exempt != "" {
+		t.Errorf("check after emptying the list = %+v", res)
 	}
 	if rec := do(h, http.MethodGet, "/api/check-ip?ip=nope", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("invalid IP = %d", rec.Code)

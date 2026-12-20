@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/netip"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,6 +56,8 @@ type Manager struct {
 
 	appsec atomic.Pointer[appsec.Client] // nil while AppSec is off
 
+	legacyAllow []string // entries of an allowlist.json written by older versions (still applied)
+
 	cfg      atomic.Pointer[config.PluginConfig]
 	resolver atomic.Pointer[clientip.Resolver]
 	cache    atomic.Pointer[decisions.Cache]
@@ -88,9 +91,15 @@ func New(o Options) (*Manager, error) {
 		return stats.AppSec{Checked: k.Checked, Allowed: k.Allowed, Blocked: k.Blocked, Failures: k.Failures,
 			Skipped: k.Skipped, Nanos: k.Nanos, Timed: k.Timed}, true
 	})
-	m.Allow = allowlist.New(filepath.Join(o.DataDir, "allowlist.json"), nil, logf)
-	if err := m.Allow.Load(); err != nil {
+	m.Allow = allowlist.New(nil, logf)
+	legacyPath := filepath.Join(o.DataDir, "allowlist.json")
+	legacy, err := allowlist.ReadLegacy(legacyPath)
+	if err != nil {
 		o.Logger.Warnf("%v", err)
+	}
+	m.legacyAllow = legacy
+	if len(legacy) > 0 {
+		o.Logger.Warnf("allowlist.json (written by older versions) still has %d entries and they are still applied. The allowlist now lives in config.yaml: copy them to the allowlist setting and delete allowlist.json", len(legacy))
 	}
 	m.Page = blockpage.New(o.DataDir, func() string { return m.Config().BlockPageFile }, logf)
 	m.Metrics = metrics.NewMetricsHandler(o.Logger)
@@ -105,6 +114,7 @@ func New(o Options) (*Manager, error) {
 		m.setState(false, "invalid configuration: "+strings.ReplaceAll(err.Error(), "\n", "; "))
 		o.Logger.Errorf("invalid configuration, blocking is disabled until it is fixed: %v", err)
 		m.cfg.Store(cfg)
+		m.applyAllowlist(cfg)
 		m.resolver.Store(fallbackResolver(cfg))
 		return m, nil
 	}
@@ -125,6 +135,7 @@ func (m *Manager) install(cfg *config.PluginConfig) {
 		r = fallbackResolver(cfg)
 	}
 	m.cfg.Store(cfg)
+	m.applyAllowlist(cfg)
 	m.resolver.Store(r)
 	if cfg.AppSecEnabled {
 		c := appsec.New(cfg.AppSecSettings())
@@ -146,6 +157,23 @@ func (m *Manager) install(cfg *config.PluginConfig) {
 			config.BlockModeDeny, m.zoraxy, MinZoraxyForDeny, config.BlockModeCapture)
 	}
 }
+
+// applyAllowlist installs the allowlist of cfg plus the entries of a legacy allowlist.json. Entries
+// that are not valid are skipped here (Validate reports them and the plugin does not start blocking).
+func (m *Manager) applyAllowlist(cfg *config.PluginConfig) {
+	var entries []string
+	for _, e := range append(slices.Clone(cfg.Allowlist), m.legacyAllow...) {
+		if c, err := allowlist.Canonical(e); err == nil {
+			entries = append(entries, c)
+		}
+	}
+	if err := m.Allow.Set(entries); err != nil {
+		m.logger.Warnf("allowlist: %v", err)
+	}
+}
+
+// AllowLegacy returns the entries read from an allowlist.json of an older version.
+func (m *Manager) AllowLegacy() []string { return slices.Clone(m.legacyAllow) }
 
 // Config returns the active configuration. The value is never modified; use Clone to change it.
 func (m *Manager) Config() *config.PluginConfig { return m.cfg.Load() }

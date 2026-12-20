@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 )
@@ -37,19 +38,13 @@ func TestCanonical(t *testing.T) {
 	}
 }
 
-func TestAddRemoveContainsPersist(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "allowlist.json")
-	l := New(path, nil, nil)
-	if err := l.Load(); err != nil {
+func TestSetContainsAndReplaces(t *testing.T) {
+	l := New(nil, nil)
+	if err := l.Set([]string{"203.0.113.5", "198.51.100.0/24", "2001:db8::/32", "203.0.113.5", " Home.Example.com "}); err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range []string{"203.0.113.5", "198.51.100.0/24", "2001:db8::/32", "203.0.113.5"} {
-		if _, err := l.Add(e); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := l.Entries(); len(got) != 3 {
-		t.Fatalf("entries = %v", got)
+	if want := []string{"203.0.113.5", "198.51.100.0/24", "2001:db8::/32", "home.example.com"}; !slices.Equal(l.Entries(), want) {
+		t.Fatalf("entries = %v, want %v", l.Entries(), want)
 	}
 	for ip, want := range map[string]bool{
 		"203.0.113.5": true, "203.0.113.6": false, "198.51.100.200": true, "198.51.101.1": false,
@@ -59,47 +54,53 @@ func TestAddRemoveContainsPersist(t *testing.T) {
 			t.Errorf("Contains(%s) = %v, want %v", ip, got, want)
 		}
 	}
-
-	// A new List reading the same file sees the same entries.
-	l2 := New(path, nil, nil)
-	if err := l2.Load(); err != nil {
+	// Set replaces everything: what is not listed any more is no longer allowed.
+	if err := l.Set([]string{"203.0.113.6"}); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(l.Entries(), l2.Entries()) {
-		t.Errorf("reloaded %v, want %v", l2.Entries(), l.Entries())
-	}
-
-	if ok, err := l.Remove("198.51.100.77/24"); err != nil || !ok {
-		t.Fatalf("Remove = %v, %v", ok, err)
-	}
-	if l.Contains(addr("198.51.100.200")) {
-		t.Error("removed range still allowed")
-	}
-	if ok, _ := l.Remove("198.51.100.0/24"); ok {
-		t.Error("removing twice reported success")
-	}
-	if _, err := l.Add("0.0.0.0/0"); err == nil {
-		t.Error("the whole Internet was accepted")
+	if l.Contains(addr("198.51.100.200")) || !l.Contains(addr("203.0.113.6")) {
+		t.Error("Set did not replace the previous entries")
 	}
 }
 
-func TestLoadIgnoresInvalidEntriesAndMissingFile(t *testing.T) {
+func TestSetRejectsTheWholeListOnABadEntry(t *testing.T) {
+	l := New(nil, nil)
+	if err := l.Set([]string{"203.0.113.5"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"0.0.0.0/0", "nope nope", "10.0.0.0/7"} {
+		if err := l.Set([]string{"198.51.100.1", bad}); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	if want := []string{"203.0.113.5"}; !slices.Equal(l.Entries(), want) {
+		t.Errorf("a refused list changed the entries: %v", l.Entries())
+	}
+	many := make([]string, MaxEntries+1)
+	for i := range many {
+		many[i] = "host" + strconv.Itoa(i) + ".example.com"
+	}
+	if err := l.Set(many); err == nil {
+		t.Error("a list over the limit was accepted")
+	}
+}
+
+func TestReadLegacyIgnoresInvalidEntriesAndMissingFile(t *testing.T) {
 	dir := t.TempDir()
-	l := New(filepath.Join(dir, "missing.json"), nil, nil)
-	if err := l.Load(); err != nil || len(l.Entries()) != 0 {
-		t.Fatalf("missing file: %v %v", err, l.Entries())
+	if got, err := ReadLegacy(filepath.Join(dir, "missing.json")); err != nil || len(got) != 0 {
+		t.Fatalf("missing file: %v %v", err, got)
 	}
 	p := filepath.Join(dir, "a.json")
 	os.WriteFile(p, []byte(`{"entries":["203.0.113.5","0.0.0.0/0","nope nope","Home.Example.com","203.0.113.5"]}`), 0o644)
-	l = New(p, nil, nil)
-	if err := l.Load(); err != nil {
+	got, err := ReadLegacy(p)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"203.0.113.5", "home.example.com"}; !slices.Equal(l.Entries(), want) {
-		t.Errorf("entries = %v, want %v", l.Entries(), want)
+	if want := []string{"203.0.113.5", "home.example.com"}; !slices.Equal(got, want) {
+		t.Errorf("entries = %v, want %v", got, want)
 	}
 	os.WriteFile(p, []byte(`{not json`), 0o644)
-	if err := New(p, nil, nil).Load(); err == nil {
+	if _, err := ReadLegacy(p); err == nil {
 		t.Error("a corrupt file was accepted")
 	}
 }
@@ -117,8 +118,8 @@ func TestIsPrivate(t *testing.T) {
 }
 
 func TestReason(t *testing.T) {
-	l := New("", nil, nil)
-	l.Add("203.0.113.5")
+	l := New(nil, nil)
+	l.Set([]string{"203.0.113.5"})
 	for _, tc := range []struct {
 		ip      string
 		private bool
@@ -163,8 +164,8 @@ func (f *fakeDNS) lookup(_ context.Context, host string) ([]netip.Addr, error) {
 func TestHostNamesFollowDNS(t *testing.T) {
 	dns := &fakeDNS{table: map[string][]netip.Addr{}}
 	dns.set("home.example.com", "203.0.113.10")
-	l := New("", dns.lookup, nil)
-	if _, err := l.Add("home.example.com"); err != nil {
+	l := New(dns.lookup, nil)
+	if err := l.Set([]string{"home.example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -201,8 +202,8 @@ func TestHostNamesFollowDNS(t *testing.T) {
 	if !l.Contains(addr("203.0.113.99")) {
 		t.Error("empty answer dropped the last good addresses")
 	}
-	if ok, err := l.Remove("home.example.com"); err != nil || !ok {
-		t.Fatal(ok, err)
+	if err := l.Set(nil); err != nil {
+		t.Fatal(err)
 	}
 	if l.Contains(addr("203.0.113.99")) || len(l.Hosts()) != 0 {
 		t.Error("removed host name is still allowed")
@@ -213,8 +214,8 @@ func TestRunResolvesAtStartAndOnChange(t *testing.T) {
 	dns := &fakeDNS{table: map[string][]netip.Addr{}}
 	dns.set("a.example.com", "203.0.113.1")
 	dns.set("b.example.com", "203.0.113.2")
-	l := New("", dns.lookup, nil)
-	l.Add("a.example.com")
+	l := New(dns.lookup, nil)
+	l.Set([]string{"a.example.com"})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -222,7 +223,7 @@ func TestRunResolvesAtStartAndOnChange(t *testing.T) {
 	defer func() { cancel(); <-done }()
 
 	waitFor(t, func() bool { return l.Contains(addr("203.0.113.1")) })
-	l.Add("b.example.com") // signals the loop, no need to wait five minutes
+	l.Set([]string{"a.example.com", "b.example.com"}) // signals the loop, no need to wait five minutes
 	waitFor(t, func() bool { return l.Contains(addr("203.0.113.2")) })
 }
 

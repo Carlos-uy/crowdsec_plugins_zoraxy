@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/allowlist"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/appsec"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/blockpage"
 	"github.com/AnthonyMichaelTDM/zoraxycrowdsecbouncer/mod/clientip"
@@ -51,6 +52,9 @@ type PluginConfig struct {
 	// TrustedProxies are IPs/CIDRs of proxies in front of Zoraxy whose forwarding headers are
 	// believed (Cloudflare is added automatically by is_proxied_behind_cloudflare).
 	TrustedProxies []string `yaml:"trusted_proxies"`
+	// Allowlist holds addresses that are never blocked: an IP, a CIDR range or a DDNS host name
+	// (resolved every 5 minutes). Private networks are exempt separately (allow_private_ips).
+	Allowlist []string `yaml:"allowlist"`
 	// AllowPrivateIPs never blocks private, loopback, link-local and CGNAT addresses (default on).
 	AllowPrivateIPs *bool `yaml:"allow_private_ips"`
 
@@ -101,6 +105,7 @@ type PluginConfig struct {
 func (p *PluginConfig) Clone() *PluginConfig {
 	c := *p
 	c.TrustedProxies = slices.Clone(p.TrustedProxies)
+	c.Allowlist = slices.Clone(p.Allowlist)
 	c.Origins = slices.Clone(p.Origins)
 	c.InsightsSections = slices.Clone(p.InsightsSections)
 	if p.AllowPrivateIPs != nil {
@@ -184,6 +189,7 @@ func (p *PluginConfig) PostProcess() error {
 	p.AgentUrl = strings.TrimSpace(p.AgentUrl)
 	p.BlockPageFile = strings.TrimSpace(p.BlockPageFile)
 	p.TrustedProxies = cleanList(p.TrustedProxies)
+	p.Allowlist = cleanList(p.Allowlist)
 	p.Origins = cleanList(p.Origins)
 	return nil
 }
@@ -213,6 +219,14 @@ func (p *PluginConfig) Validate() error {
 	}
 	if _, err := clientip.New(p.IPSource, p.IsProxiedBehindCloudflare, p.TrustedProxies); err != nil {
 		errs = append(errs, err)
+	}
+	if len(p.Allowlist) > allowlist.MaxEntries {
+		errs = append(errs, fmt.Errorf("allowlist has %d entries, at most %d", len(p.Allowlist), allowlist.MaxEntries))
+	}
+	for _, e := range p.Allowlist {
+		if _, err := allowlist.Canonical(e); err != nil {
+			errs = append(errs, fmt.Errorf("allowlist: %q: %w", e, err))
+		}
 	}
 	if !slices.Contains(Languages, p.Language) {
 		errs = append(errs, fmt.Errorf("language must be one of %s (got %q)", strings.Join(Languages, ", "), p.Language))
@@ -329,6 +343,8 @@ func (p *PluginConfig) Render() []byte {
 		yamlLine("trusted_proxies", nonNil(p.TrustedProxies)))
 	w("Never block private, loopback, link-local and CGNAT addresses (protects you from locking yourself out).",
 		yamlLine("allow_private_ips", p.PrivateAllowed()))
+	w("Allowlist: addresses that are never blocked, whatever CrowdSec says. Each entry is an IP, a CIDR range or a DDNS host\nname (resolved every 5 minutes). Example: [\"203.0.113.7\", \"198.51.100.0/24\", \"home.example.com\"].\nThe UI only shows this list; edit it here and restart the plugin.",
+		yamlLine("allowlist", nonNil(p.Allowlist)))
 	w("capture: the plugin answers blocked visitors with the block page.\ndeny: Zoraxy answers 403 itself, saving a hop (needs Zoraxy 3.3.6 or newer; no block page).",
 		yamlLine("block_mode", p.BlockMode))
 	w("HTML file shown to blocked visitors (placeholders {{IP}} {{HOST}} {{TIME}} {{SCENARIO}}).\nEmpty: use block.html in the plugin folder if it exists, else the built-in page.",

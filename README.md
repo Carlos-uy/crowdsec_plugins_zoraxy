@@ -16,7 +16,7 @@ CrowdSec integration for the [Zoraxy](https://zoraxy.aroz.org/) reverse proxy: e
 
 - **Trusted client address.** The address checked against CrowdSec comes from Zoraxy (3.3.5+) or from the direct peer plus forwarding headers *only* when that peer is a trusted proxy. A visitor can no longer hide a banned address by sending `X-Forwarded-For` or `CF-Connecting-IP` themselves. IPv4 addresses written as IPv6 (`::ffff:a.b.c.d`) are matched too.
 - **Fail open, never down.** A problem inside the plugin never blocks traffic, and a bad configuration no longer takes the plugin down: the UI shows what to fix.
-- **Allowlist** of IPs, CIDR ranges and DDNS host names that are never blocked; private networks are exempt by default.
+- **Allowlist** of IPs, CIDR ranges and DDNS host names that are never blocked, set in `config.yaml` (the UI shows it, read-only); private networks are exempt by default.
 - **Deny mode** (`block_mode: deny`, Zoraxy 3.3.6+): Zoraxy answers 403 itself, without a round trip to the plugin.
 
 **Everything in the UI**
@@ -190,6 +190,7 @@ The settings live in `config.yaml` next to the plugin (created with mode `0600` 
 | `ip_source` | `auto` | `auto`: the address Zoraxy resolved, else the direct peer plus headers of trusted proxies. `zoraxy`: only Zoraxy's address. `headers`: ignore Zoraxy's address. |
 | `trusted_proxies` | `[]` | IPs/CIDRs of other proxies in front of Zoraxy whose `X-Forwarded-For` / `X-Real-IP` is believed. Ranges broader than /8 (IPv4) or /16 (IPv6) are rejected. |
 | `allow_private_ips` | `true` | Never block private, loopback, link-local and CGNAT addresses. |
+| `allowlist` | `[]` | IPs, CIDR ranges and DDNS host names that are never blocked, whatever the lists say (host names are re-resolved every 5 minutes). Ranges broader than /8 (IPv4) or /16 (IPv6) are rejected; an invalid entry stops blocking until fixed. The UI only shows the list. An `allowlist.json` left by versions before v1.9.0 is still read and applied; copy its entries here and delete the file. |
 | `block_mode` | `capture` | `capture`: the plugin answers with the block page. `deny`: Zoraxy answers 403 itself (needs Zoraxy 3.3.6+; on older versions the plugin falls back to `capture` and says so in the UI). |
 | `block_page_file` | – | `.html` file in the plugin folder. Empty: `block.html` if it exists, else the built-in page. |
 | `origins` | `[]` | Only enforce decisions from these origins (e.g. `crowdsec`, `cscli`, `CAPI`). Empty: all. |
@@ -252,7 +253,7 @@ How it behaves:
 
 ### Files the plugin creates next to its binary
 
-`config.yaml`, `stats.json` (counters, last 150 blocks, top IPs, AppSec totals), `allowlist.json`, and your optional `block.html`.
+`config.yaml`, `stats.json` (counters, last 150 blocks, top IPs, AppSec totals), and your optional `block.html`. (`allowlist.json` is no longer written; see the `allowlist` setting.)
 
 ### Example block page
 
@@ -268,7 +269,7 @@ To use it, copy it next to the plugin binary as `block.html` (or point `block_pa
 
 The web UI is available from the Zoraxy web interface in the "Plugins" section. It matches the theme of Zoraxy (dark or light) and checks periodically whether a new version is available, telling you when there is one.
 
-It shows the connection state and its diagnosis, the number of active decisions and when they were last refreshed, counters per host, the last 150 blocked requests (IP, host, scenario, origin), the most blocked IPs, a "Check an IP" box, the allowlist editor, the configuration form and a preview of the block page.
+It shows the connection state and its diagnosis, the number of active decisions and when they were last refreshed, counters per host, the last 150 blocked requests (IP, host, scenario, origin), the most blocked IPs, a "Check an IP" box, the allowlist (read-only), the configuration and a preview of the block page.
 
 ### Summary cards
 

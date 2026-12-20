@@ -126,7 +126,7 @@ func TestSniffExemptions(t *testing.T) {
 	e := newEnv(t, nil, "3.3.5")
 	e.ban(1, "range", "203.0.113.0/24", "s")
 	e.ban(2, "range", "192.168.0.0/16", "s")
-	if _, err := e.h.Manager.Allow.Add("203.0.113.7"); err != nil {
+	if err := e.h.Manager.Allow.Set([]string{"203.0.113.7"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.h.Sniff(request(t, "203.0.113.7:1", "", "a.example.com", nil)); got != plugin.SniffResultSkip {
@@ -385,7 +385,7 @@ func TestAppSecIsNotAskedAboutExemptAddresses(t *testing.T) {
 	var calls int32
 	srv := appsecServer(t, &calls)
 	e := newEnv(t, func(c *config.PluginConfig) { c.AppSecEnabled, c.AppSecURL = true, srv.URL }, "3.3.5")
-	if _, err := e.h.Manager.Allow.Add("203.0.113.50"); err != nil {
+	if err := e.h.Manager.Allow.Set([]string{"203.0.113.50"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, remote := range []string{"203.0.113.50:1", "192.168.1.20:1", "127.0.0.1:1"} { // allowlisted, private, loopback

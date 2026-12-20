@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.9.0 (Plus line)
+
+* **The allowlist now lives in `config.yaml`** (new `allowlist` setting: IPs, CIDR ranges and DDNS host names), like every other setting. It could be lost or changed by mistake from the UI; now it is only edited in the file, and the UI panel shows it read-only (with what each host name resolves to). Restart the plugin to apply changes.
+* An invalid entry (for example a range that would exempt everyone) is reported and blocking stays off until it is fixed, as with any other invalid setting.
+* **Upgrading keeps your exceptions.** If an `allowlist.json` from an older version exists, its entries keep working, are marked in the UI and logged as a warning; copy them to `allowlist` in `config.yaml` and delete the file. The plugin never deletes it.
+* The write endpoints `allow-add` and `allow-remove` are removed, and with them the CSRF check that only they needed: the plugin API is now read-only.
+
 ## v1.8.5 (Plus line)
 
 * **AppSec panel figures always add up.** "Allowed" is now worked out as checked minus blocked minus could-not-check, instead of being counted separately. With the v1.8.4 calibration, "allowed" could end up equal to "checked" (for example 14,891 checked, 28 blocked, 14,891 allowed). A `stats.json` saved with a wrong "allowed" is corrected on start.

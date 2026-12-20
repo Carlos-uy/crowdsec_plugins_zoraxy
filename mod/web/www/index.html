@@ -91,12 +91,10 @@
   <section class="panel">
   <h2 data-i="allow">Allowlist</h2>
   <p class="hint" data-i="allowhint">Addresses that are never blocked: an IP, a CIDR range or a DDNS host name (resolved every 5 minutes).
-    Private, loopback and link-local addresses are already exempt unless <code>allow_private_ips</code> is off.</p>
-  <div class="ui action input fluid">
-    <input type="text" id="allow-input" data-ph="198.51.100.7, 198.51.100.0/24 o home.example.com" placeholder="198.51.100.7, 198.51.100.0/24 or home.example.com">
-    <button class="ui button" id="allow-add" data-i="addbtn">Add</button>
-  </div>
-  <div class="table-wrap"><table class="tbl mid" id="allow-table"><thead><tr data-cols="Entry|Resolves to|"><th>Entry</th><th>Resolves to</th><th class="act"></th></tr></thead><tbody></tbody></table></div>
+    Private, loopback and link-local addresses are already exempt unless <code>allow_private_ips</code> is off.
+    Read-only: edit the <code>allowlist</code> setting in <code>config.yaml</code> and restart the plugin.</p>
+  <div id="allow-legacy" class="hint" style="display:none"></div>
+  <div class="table-wrap"><table class="tbl mid" id="allow-table"><thead><tr data-cols="Entry|Resolves to"><th>Entry</th><th>Resolves to</th></tr></thead><tbody></tbody></table></div>
   </section>
 
   <section class="panel cfg-panel">
@@ -142,14 +140,14 @@ const STATIC_ES = {
   recent: 'Bloqueos recientes', recenthint: 'Últimas 150 solicitudes bloqueadas (se conservan en <code>stats.json</code> al reiniciar).',
   top: 'IPs más bloqueadas', byhost: 'Por host', check: 'Consultar una IP', checkbtn: 'Consultar',
   allow: 'Lista de permitidos',
-  allowhint: 'Direcciones que nunca se bloquean: una IP, un rango CIDR o un nombre de host DDNS (se resuelve cada 5 minutos). Las direcciones privadas, de loopback y de enlace local ya están exentas salvo que <code>allow_private_ips</code> esté desactivado.',
-  addbtn: 'Añadir', config: 'Configuración', ro: 'solo lectura', restart: 'reinicia el plugin para aplicar los cambios',
+  allowhint: 'Direcciones que nunca se bloquean: una IP, un rango CIDR o un nombre de host DDNS (se resuelve cada 5 minutos). Las direcciones privadas, de loopback y de enlace local ya están exentas salvo que <code>allow_private_ips</code> esté desactivado. Solo lectura: edita el ajuste <code>allowlist</code> de <code>config.yaml</code> y reinicia el plugin.',
+  config: 'Configuración', ro: 'solo lectura', restart: 'reinicia el plugin para aplicar los cambios',
   confighint: 'Lo que el plugin está usando ahora mismo. Todo se escribe a mano en <code>config.yaml</code>, en la carpeta del plugin; los comentarios de ese archivo explican cada ajuste. Para reiniciar el plugin, desactívalo y actívalo en Zoraxy.',
   bp: 'Página de bloqueo',
   bphint: 'Marcadores: <code>{{IP}}</code> <code>{{HOST}}</code> <code>{{SCENARIO}}</code> <code>{{TIME}}</code>. Pon tu propio <code>block.html</code> junto al binario del plugin (o indica un nombre de archivo en <code>block_page_file</code>).',
   bpcur: 'Vista previa de la página en uso', bpdef: 'Ver la plantilla por defecto',
 };
-const COLS_ES = { 'Time|IP|Host|Scenario|Origin': 'Hora|IP|Host|Escenario|Origen', 'IP|Blocks': 'IP|Bloqueos', 'Host|Processed|Blocked': 'Host|Procesadas|Bloqueadas', 'Entry|Resolves to|': 'Entrada|Resuelve a|' };
+const COLS_ES = { 'Time|IP|Host|Scenario|Origin': 'Hora|IP|Host|Escenario|Origen', 'IP|Blocks': 'IP|Bloqueos', 'Host|Processed|Blocked': 'Host|Procesadas|Bloqueadas', 'Entry|Resolves to': 'Entrada|Resuelve a' };
 function applyLanguage(lang) {
   LANG = lang === 'es' ? 'es' : 'en';
   document.documentElement.lang = LANG;
@@ -432,11 +430,18 @@ $('bd-summary').textContent = LANG === 'es'
 
   const resolved = {};
   (s.allowHosts || []).forEach(h => { resolved[h.host] = h; });
+  const legacy = s.allowLegacy || [];
   $('allow-table').tBodies[0].innerHTML = (s.allowlist || []).map(e => {
     const h = resolved[e];
     const info = h ? (h.error ? '<span class="err">' + esc(h.error) + '</span>' : esc((h.ips || []).join(', ')) + ' <span class="hint">(' + esc(ago(h.resolved)) + ')</span>') : '';
-    return '<tr><td>' + esc(e) + '</td><td>' + info + '</td><td class="act"><button class="ui mini button" data-rm="' + esc(e) + '">' + L('Remove', 'Quitar') + '</button></td></tr>';
-  }).join('') || '<tr><td colspan="3" class="empty">' + L('The allowlist is empty.', 'La lista de permitidos está vacía.') + '</td></tr>';
+    const old = legacy.includes(e) ? ' <span class="hint">(allowlist.json)</span>' : '';
+    return '<tr><td>' + esc(e) + old + '</td><td>' + info + '</td></tr>';
+  }).join('') || '<tr><td colspan="2" class="empty">' + L('The allowlist is empty.', 'La lista de permitidos está vacía.') + '</td></tr>';
+  const lg = $('allow-legacy');
+  lg.style.display = legacy.length ? '' : 'none';
+  lg.textContent = legacy.length ? L(
+    'Entries marked allowlist.json come from an older version and still apply. Copy them to the allowlist setting in config.yaml and delete allowlist.json.',
+    'Las entradas marcadas allowlist.json vienen de una versión anterior y siguen aplicándose. Cópialas al ajuste allowlist de config.yaml y borra allowlist.json.') : '';
 
   renderAppSec(s);
   renderInsights(s);
@@ -469,18 +474,6 @@ $('check-btn').onclick = async () => {
   } catch (e) { box.textContent = e.message; }
 };
 $('check-ip').onkeydown = e => { if (e.key === 'Enter') $('check-btn').click(); };
-
-$('allow-add').onclick = async () => {
-  const v = $('allow-input').value.trim(); if (!v) return;
-  try { await api('allow-add?ip=' + encodeURIComponent(v), { method: 'POST' }); $('allow-input').value = ''; flash(L('Added to the allowlist', 'Añadida a la lista de permitidos'), true); refresh(); }
-  catch (e) { flash(e.message, false); }
-};
-$('allow-input').onkeydown = e => { if (e.key === 'Enter') $('allow-add').click(); };
-$('allow-table').onclick = async e => {
-  const b = e.target.closest('button[data-rm]'); if (!b) return;
-  try { await api('allow-remove?ip=' + encodeURIComponent(b.dataset.rm), { method: 'POST' }); refresh(); }
-  catch (err) { flash(err.message, false); }
-};
 
 async function showPage(def) {
   try {

@@ -1,8 +1,9 @@
 // Package allowlist keeps the addresses that must never be blocked, whatever CrowdSec says:
 // IPs, CIDR ranges and DDNS host names (resolved periodically), plus private networks.
 //
-// Entries added from the UI are stored in a small JSON file. The package only depends on the
-// standard library.
+// The entries come from the allowlist setting of config.yaml (the UI only shows them). Older versions
+// kept entries added from the UI in allowlist.json; ReadLegacy still reads that file. The package only
+// depends on the standard library.
 package allowlist
 
 import (
@@ -60,11 +61,10 @@ type snapshot struct {
 
 // List is the allowlist. It is safe for concurrent use; Contains does not take locks.
 type List struct {
-	path   string
 	lookup LookupFunc
 	logf   func(format string, args ...any)
 
-	mu   sync.Mutex // serialises changes and file writes
+	mu   sync.Mutex // serialises changes
 	snap atomic.Pointer[snapshot]
 
 	dnsMu      sync.Mutex
@@ -73,15 +73,15 @@ type List struct {
 	resolveNow chan struct{}
 }
 
-// New creates a list stored in path ("" keeps it in memory only). lookup and logf may be nil.
-func New(path string, lookup LookupFunc, logf func(string, ...any)) *List {
+// New creates an empty list. lookup and logf may be nil.
+func New(lookup LookupFunc, logf func(string, ...any)) *List {
 	if lookup == nil {
 		lookup = defaultLookup
 	}
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	l := &List{path: path, lookup: lookup, logf: logf, dns: map[string]*hostState{}, resolveNow: make(chan struct{}, 1)}
+	l := &List{lookup: lookup, logf: logf, dns: map[string]*hostState{}, resolveNow: make(chan struct{}, 1)}
 	l.snap.Store(&snapshot{})
 	empty := []netip.Prefix{}
 	l.dyn.Store(&empty)
@@ -186,23 +186,19 @@ type fileFormat struct {
 	Entries []string `json:"entries"`
 }
 
-// Load reads the file (a missing file is an empty list).
-func (l *List) Load() error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.path == "" {
-		return nil
-	}
-	data, err := os.ReadFile(l.path)
+// ReadLegacy returns the valid entries of an allowlist.json written by older versions (a missing
+// file gives none). Invalid lines are skipped.
+func ReadLegacy(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return fmt.Errorf("reading allowlist: %w", err)
+		return nil, fmt.Errorf("reading allowlist: %w", err)
 	}
 	var f fileFormat
 	if err := json.Unmarshal(data, &f); err != nil {
-		return fmt.Errorf("parsing allowlist %s: %w", filepath.Base(l.path), err)
+		return nil, fmt.Errorf("parsing allowlist %s: %w", filepath.Base(path), err)
 	}
 	var clean []string
 	for _, e := range f.Entries {
@@ -210,9 +206,27 @@ func (l *List) Load() error {
 			clean = append(clean, c)
 		}
 	}
-	if len(clean) > MaxEntries {
-		clean = clean[:MaxEntries]
+	return clean, nil
+}
+
+// Set replaces the entries. It fails, changing nothing, if any entry is invalid or there are more
+// than MaxEntries. Duplicates are dropped.
+func (l *List) Set(entries []string) error {
+	var clean []string
+	for _, e := range entries {
+		c, err := Canonical(e)
+		if err != nil {
+			return fmt.Errorf("allowlist entry %q: %w", e, err)
+		}
+		if !slices.Contains(clean, c) {
+			clean = append(clean, c)
+		}
 	}
+	if len(clean) > MaxEntries {
+		return fmt.Errorf("the allowlist is too long (%d entries, at most %d)", len(clean), MaxEntries)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.setLocked(clean)
 	return nil
 }
@@ -240,78 +254,8 @@ func (l *List) setLocked(entries []string) {
 	}
 }
 
-func (l *List) save(entries []string) error {
-	if l.path == "" {
-		return nil
-	}
-	data, err := json.MarshalIndent(fileFormat{Entries: entries}, "", " ")
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(l.path), ".allowlist-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), l.path)
-}
-
 // Entries returns the configured entries.
 func (l *List) Entries() []string { return slices.Clone(l.snap.Load().entries) }
-
-// Add validates and stores an entry. It returns its canonical form.
-func (l *List) Add(entry string) (string, error) {
-	c, err := Canonical(entry)
-	if err != nil {
-		return "", err
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	cur := l.snap.Load().entries
-	if slices.Contains(cur, c) {
-		return c, nil
-	}
-	if len(cur) >= MaxEntries {
-		return "", fmt.Errorf("the allowlist is full (%d entries)", MaxEntries)
-	}
-	next := append(slices.Clone(cur), c)
-	if err := l.save(next); err != nil {
-		return "", fmt.Errorf("saving allowlist: %w", err)
-	}
-	l.setLocked(next)
-	return c, nil
-}
-
-// Remove deletes an entry (any spelling of it). It reports whether it was present.
-func (l *List) Remove(entry string) (bool, error) {
-	c, err := Canonical(entry)
-	if err != nil {
-		return false, err
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	cur := l.snap.Load().entries
-	i := slices.Index(cur, c)
-	if i < 0 {
-		return false, nil
-	}
-	next := slices.Delete(slices.Clone(cur), i, i+1)
-	if err := l.save(next); err != nil {
-		return false, fmt.Errorf("saving allowlist: %w", err)
-	}
-	l.setLocked(next)
-	return true, nil
-}
 
 // Contains reports whether ip is covered by a static entry or by the addresses of a host name.
 func (l *List) Contains(ip netip.Addr) bool {

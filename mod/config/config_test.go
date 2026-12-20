@@ -389,3 +389,31 @@ func TestAppSecBaselineMustNotBeNegative(t *testing.T) {
 		t.Fatalf("not written to config.yaml:\n%s", out)
 	}
 }
+
+func TestAllowlistSettingIsCleanedValidatedAndWritten(t *testing.T) {
+	c := &PluginConfig{APIKey: "k", AgentUrl: "http://127.0.0.1:8080", Allowlist: []string{" 203.0.113.7 ", "", "home.example.com", "203.0.113.7"}}
+	if err := c.PostProcess(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.Allowlist, ","); got != "203.0.113.7,home.example.com" {
+		t.Fatalf("allowlist = %q", got)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if out := string(c.Render()); !strings.Contains(out, "allowlist:\n- 203.0.113.7\n- home.example.com") {
+		t.Fatalf("not written to config.yaml:\n%s", out)
+	}
+	if !strings.Contains(string((&PluginConfig{}).Render()), "allowlist: []") {
+		t.Error("the default file lacks an empty allowlist")
+	}
+	c.Allowlist = append(c.Allowlist, "0.0.0.0/0", "not valid")
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "0.0.0.0/0") || !strings.Contains(err.Error(), "not valid") {
+		t.Fatalf("invalid entries were not reported: %v", err)
+	}
+	cl := c.Clone()
+	cl.Allowlist[0] = "198.51.100.1"
+	if c.Allowlist[0] == "198.51.100.1" {
+		t.Error("Clone shares the allowlist slice")
+	}
+}
