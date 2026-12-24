@@ -428,3 +428,30 @@ func TestAppSecBlockInDenyMode(t *testing.T) {
 		t.Errorf("deny mode: %v", got)
 	}
 }
+
+func TestCaptureRedirectsToBlockPageURL(t *testing.T) {
+	e := newEnv(t, func(c *config.PluginConfig) { c.BlockPageURL = "https://blocked.example.com/locked.php" }, "3.3.5")
+	e.h.Pending.Put("req-1", BlockInfo{IP: "203.0.113.10", Scenario: "crowdsecurity/ssh-bf"})
+	req := httptest.NewRequest("GET", "http://a.example.com/path", nil)
+	req.Header.Set("X-Zoraxy-RequestID", "req-1")
+	rec := httptest.NewRecorder()
+	e.h.Capture(rec, req)
+	loc := rec.Header().Get("Location")
+	if rec.Code != http.StatusFound || !strings.HasPrefix(loc, "https://blocked.example.com/locked.php?") ||
+		!strings.Contains(loc, "ip=203.0.113.10") || !strings.Contains(loc, "host=a.example.com") || !strings.Contains(loc, "scenario=crowdsecurity%2Fssh-bf") {
+		t.Errorf("status %d location %q", rec.Code, loc)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Error("the redirect may be cached")
+	}
+}
+
+// A page served by this same Zoraxy and host would redirect to itself forever: show the built-in page.
+func TestCaptureDoesNotLoopOnTheBlockPageHost(t *testing.T) {
+	e := newEnv(t, func(c *config.PluginConfig) { c.BlockPageURL = "https://blocked.example.com/" }, "3.3.5")
+	rec := httptest.NewRecorder()
+	e.h.Capture(rec, httptest.NewRequest("GET", "https://blocked.example.com/", nil))
+	if rec.Code != http.StatusForbidden || rec.Header().Get("Location") != "" {
+		t.Errorf("status %d location %q", rec.Code, rec.Header().Get("Location"))
+	}
+}

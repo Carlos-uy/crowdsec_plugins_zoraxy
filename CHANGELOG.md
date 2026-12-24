@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.10.0 (Plus line)
+
+* **New `block_page_url` setting**: redirect (302) blocked visitors to a page of your own, for example a PHP page on another server, with its endpoint included. The plugin adds `ip`, `host`, `scenario` and `time` to the query string. When it is empty, nothing changes: `block_page_file`, then `block.html`, then the built-in page. Capture mode only.
+* The URL is validated (`http`/`https`, a host, no credentials or fragment); an invalid one stops blocking until fixed, like any other setting. If the page is served by the same Zoraxy and host, the built-in page is shown instead of redirecting, so there is no loop.
+* The UI shows the URL in the Blocking tile (read-only) and says when visitors are being redirected.
+
 ## v1.9.1 (Plus line)
 
 * **CrowdSec insights panel reorganised** into three blocks: Decisions (with the total and the action as a label next to it), Activity (alerts and most triggered scenarios) and Health.

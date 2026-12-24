@@ -364,6 +364,7 @@ function renderConfig(s) {
       ['block_mode', mode], ['stream_update_frequency', text(c.stream_update_frequency)],
       ['origins', chips(c.origins, L('all origins', 'todos los orígenes'))], ['allow_private_ips', onoff(c.allow_private_ips)],
       ['block_page_file', c.block_page_file ? mono(c.block_page_file) : unset(L('block.html or built-in', 'block.html o la integrada'))],
+      ['block_page_url', c.block_page_url ? mono(c.block_page_url) : unset(L('no redirect', 'sin redirección'))],
     ]],
     ['amber', 'globe', L('Client address', 'Dirección del cliente'), L('How the real visitor IP is found', 'Cómo se obtiene la IP real del visitante'), [
       ['ip_source', '<span class="chip strong">' + esc(c.ip_source || '-') + '</span>'],
@@ -471,7 +472,9 @@ $('bd-summary').textContent = LANG === 'es'
 
   renderAppSec(s);
   renderInsights(s);
-  $('bp-info').textContent = s.blockPage ? L('In use: ', 'En uso: ') + bpSrc(s.blockPage.source) + (s.blockPage.path ? ' – ' + s.blockPage.path : '') : '';
+  $('bp-info').textContent = s.config && s.config.block_page_url && s.config.block_mode !== 'deny'
+    ? L('Visitors are redirected to block_page_url (set in config.yaml). The page below is shown only if that is not possible.', 'Los visitantes se redirigen a block_page_url (definida en config.yaml). La página de abajo solo se muestra si eso no es posible.')
+    : s.blockPage ? L('In use: ', 'En uso: ') + bpSrc(s.blockPage.source) + (s.blockPage.path ? ' – ' + s.blockPage.path : '') : '';
   renderConfig(s);
 }
 

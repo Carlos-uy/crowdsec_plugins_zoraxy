@@ -47,6 +47,7 @@ type ConfigView struct {
 	AllowPrivateIPs        bool     `json:"allow_private_ips"`
 	BlockMode              string   `json:"block_mode"`
 	BlockPageFile          string   `json:"block_page_file"`
+	BlockPageURL           string   `json:"block_page_url"`
 	Origins                []string `json:"origins"`
 	LAPICAPath             string   `json:"lapi_ca_cert_path"`
 	LAPICertPath           string   `json:"lapi_cert_path"`
@@ -69,7 +70,7 @@ func viewOf(c *config.PluginConfig) ConfigView {
 		StreamUpdateFrequency: c.StreamUpdateFrequency, LogLevel: c.LogLevelString, Language: c.Language,
 		IsProxiedBehindCF: c.IsProxiedBehindCloudflare, IPSource: c.IPSource,
 		TrustedProxies: nonNil(c.TrustedProxies), AllowPrivateIPs: c.PrivateAllowed(),
-		BlockMode: c.BlockMode, BlockPageFile: c.BlockPageFile, Origins: nonNil(c.Origins),
+		BlockMode: c.BlockMode, BlockPageFile: c.BlockPageFile, BlockPageURL: c.BlockPageURL, Origins: nonNil(c.Origins),
 		LAPICAPath: c.LAPICAPath, LAPICertPath: c.LAPICertPath, LAPIKeyPath: c.LAPIKeyPath,
 		LAPIInsecureSkipVerify: c.LAPIInsecureSkipVerify,
 		InsightsEnabled:        c.InsightsEnabled, InsightsURL: c.InsightsURL, InsightsRefresh: c.InsightsRefresh,

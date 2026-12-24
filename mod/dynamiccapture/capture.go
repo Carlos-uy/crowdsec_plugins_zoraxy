@@ -7,12 +7,21 @@ import (
 )
 
 // Capture handles the requests that were accepted by the Sniff handler: it answers 403 with the
-// block page (see mod/blockpage). The client address and the scenario come from the sniff step,
+// block page (see mod/blockpage), or redirects to block_page_url when it is set. The client address and the scenario come from the sniff step,
 // matched through the X-Zoraxy-RequestID header that Zoraxy adds to both calls.
 //
 // TODO: implement a way to present a captcha if the decision is to present a captcha
 func (h *Handler) Capture(w http.ResponseWriter, r *http.Request) {
 	info, _ := h.Pending.Take(r.Header.Get("X-Zoraxy-RequestID"))
+	if u := h.Manager.Config().BlockPageURL; u != "" && !blockpage.SameHost(u, r.Host) {
+		if target, ok := blockpage.RedirectTarget(u, blockpage.Values{IP: info.IP, Host: r.Host, Scenario: info.Scenario}); ok {
+			w.Header().Set("Location", target)
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusFound)
+			h.Logger.Infof("Request blocked (redirected): ip=%s host=%q scenario=%s", orDash(info.IP), r.Host, orDash(info.Scenario))
+			return
+		}
+	}
 	body := blockpage.Render(h.Manager.Page.Get(), blockpage.Values{IP: info.IP, Host: r.Host, Scenario: info.Scenario})
 
 	// Headers must be set before WriteHeader, or they are ignored.

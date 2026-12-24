@@ -7,6 +7,7 @@ package blockpage
 import (
 	"fmt"
 	"html"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -226,4 +227,67 @@ func (b *Page) Status() Info {
 		b.info.Source = "built-in"
 	}
 	return b.info
+}
+
+// MaxURLLength caps block_page_url.
+const MaxURLLength = 2048
+
+// ValidURL reports an error unless u is an absolute http(s) URL with a host and no credentials.
+func ValidURL(u string) error {
+	if len(u) > MaxURLLength {
+		return fmt.Errorf("the URL is longer than %d characters", MaxURLLength)
+	}
+	p, err := url.Parse(u)
+	if err != nil {
+		return fmt.Errorf("not a valid URL")
+	}
+	if p.Scheme != "http" && p.Scheme != "https" {
+		return fmt.Errorf("the URL must start with http:// or https://")
+	}
+	if p.Hostname() == "" {
+		return fmt.Errorf("the URL has no host name")
+	}
+	if p.User != nil {
+		return fmt.Errorf("the URL must not contain a user name or password")
+	}
+	if p.Fragment != "" {
+		return fmt.Errorf("the URL must not contain a #fragment")
+	}
+	return nil
+}
+
+// RedirectTarget returns base with the block details added to its query string: ip, host, scenario
+// and time (RFC 3339, UTC). Parameters already present in base are kept. Empty details are left out.
+func RedirectTarget(base string, v Values) (string, bool) {
+	p, err := url.Parse(base)
+	if err != nil || ValidURL(base) != nil {
+		return "", false
+	}
+	q := p.Query()
+	for k, val := range map[string]string{"ip": v.IP, "host": v.Host, "scenario": v.Scenario} {
+		if val != "" {
+			q.Set(k, val)
+		}
+	}
+	t := v.Time
+	if t.IsZero() {
+		t = time.Now()
+	}
+	q.Set("time", t.UTC().Format(time.RFC3339))
+	p.RawQuery = q.Encode()
+	return p.String(), true
+}
+
+// SameHost reports whether the request host (with or without port) is the host of base, so a
+// redirect to a page that Zoraxy itself serves behind this plugin cannot loop.
+func SameHost(base, requestHost string) bool {
+	p, err := url.Parse(base)
+	if err != nil {
+		return false
+	}
+	h := requestHost
+	if i := strings.LastIndex(h, ":"); i > strings.LastIndex(h, "]") {
+		h = h[:i]
+	}
+	return strings.EqualFold(strings.Trim(h, "[]"), p.Hostname())
 }

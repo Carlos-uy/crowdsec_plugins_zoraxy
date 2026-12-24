@@ -417,3 +417,25 @@ func TestAllowlistSettingIsCleanedValidatedAndWritten(t *testing.T) {
 		t.Error("Clone shares the allowlist slice")
 	}
 }
+
+func TestBlockPageURLIsValidatedAndWritten(t *testing.T) {
+	c := &PluginConfig{APIKey: "k", AgentUrl: "http://127.0.0.1:8080", BlockPageURL: "  https://blocked.example.com/  "}
+	if err := c.PostProcess(); err != nil {
+		t.Fatal(err)
+	}
+	if c.BlockPageURL != "https://blocked.example.com/" {
+		t.Fatalf("not trimmed: %q", c.BlockPageURL)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if out := string(c.Render()); !strings.Contains(out, "block_page_url:") || !strings.Contains(out, "https://blocked.example.com/") {
+		t.Fatalf("not written:\n%s", out)
+	}
+	for _, bad := range []string{"blocked.example.com", "javascript:alert(1)", "https://u:p@example.com/"} {
+		c.BlockPageURL = bad
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "block_page_url") {
+			t.Errorf("%q accepted: %v", bad, err)
+		}
+	}
+}

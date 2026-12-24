@@ -63,6 +63,9 @@ type PluginConfig struct {
 	BlockMode string `yaml:"block_mode"`
 	// BlockPageFile is an .html file shown to blocked visitors (default: block.html if present).
 	BlockPageFile string `yaml:"block_page_file"`
+	// BlockPageURL, when set (capture mode), redirects blocked visitors to this page instead of
+	// serving the block page itself; ip, host, scenario and time are added to its query string.
+	BlockPageURL string `yaml:"block_page_url"`
 
 	// Origins limits which decision origins are enforced (e.g. crowdsec, cscli, CAPI). Empty = all.
 	Origins []string `yaml:"origins"`
@@ -188,6 +191,7 @@ func (p *PluginConfig) PostProcess() error {
 	p.InsightsSections = cleanList(p.InsightsSections)
 	p.AgentUrl = strings.TrimSpace(p.AgentUrl)
 	p.BlockPageFile = strings.TrimSpace(p.BlockPageFile)
+	p.BlockPageURL = strings.TrimSpace(p.BlockPageURL)
 	p.TrustedProxies = cleanList(p.TrustedProxies)
 	p.Allowlist = cleanList(p.Allowlist)
 	p.Origins = cleanList(p.Origins)
@@ -239,6 +243,11 @@ func (p *PluginConfig) Validate() error {
 	if p.BlockPageFile != "" {
 		if err := blockpage.ValidName(p.BlockPageFile); err != nil {
 			errs = append(errs, fmt.Errorf("block_page_file: %w", err))
+		}
+	}
+	if p.BlockPageURL != "" {
+		if err := blockpage.ValidURL(p.BlockPageURL); err != nil {
+			errs = append(errs, fmt.Errorf("block_page_url: %w", err))
 		}
 	}
 	for _, o := range p.Origins {
@@ -349,6 +358,8 @@ func (p *PluginConfig) Render() []byte {
 		yamlLine("block_mode", p.BlockMode))
 	w("HTML file shown to blocked visitors (placeholders {{IP}} {{HOST}} {{TIME}} {{SCENARIO}}).\nEmpty: use block.html in the plugin folder if it exists, else the built-in page.",
 		yamlLine("block_page_file", p.BlockPageFile))
+	w("URL of a page of yours (e.g. a PHP page on another server, endpoint included) that blocked visitors are redirected to\n(302) instead of seeing the block page above. The plugin adds ?ip=...&host=...&scenario=...&time=... to it; show those\nvalues escaped, never trust them. Only in capture mode. If the page is served by this same Zoraxy and host, the built-in\npage is shown instead (to avoid a redirect loop). Empty: no redirect. Example: \"https://blocked.example.com/locked.php\"",
+		yamlLine("block_page_url", p.BlockPageURL))
 	w("Only enforce decisions from these origins (e.g. crowdsec, cscli, CAPI). Empty: all of them.",
 		yamlLine("origins", nonNil(p.Origins)))
 	w("TLS towards the CrowdSec Local API (optional).",

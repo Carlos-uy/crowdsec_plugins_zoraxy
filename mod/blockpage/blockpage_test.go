@@ -103,3 +103,50 @@ func TestRender(t *testing.T) {
 		t.Errorf("host not clipped: %d runes", len([]rune(r)))
 	}
 }
+
+func TestValidURL(t *testing.T) {
+	for _, ok := range []string{"https://blocked.example.com/", "http://192.0.2.10:8080/p?a=1", "https://blocked.example.com"} {
+		if err := ValidURL(ok); err != nil {
+			t.Errorf("%q rejected: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "blocked.example.com", "/relative", "javascript:alert(1)", "ftp://example.com/", "https:///x", "https://user:pw@example.com/", "https://example.com/#x", "https://example.com/" + strings.Repeat("a", MaxURLLength)} {
+		if ValidURL(bad) == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestRedirectTarget(t *testing.T) {
+	at := time.Date(2026, 12, 23, 22, 0, 0, 0, time.UTC)
+	got, ok := RedirectTarget("https://blocked.example.com/p?lang=es", Values{IP: "203.0.113.7", Host: "a.example.com", Scenario: "crowdsecurity/ssh bf&x=1", Time: at})
+	if !ok {
+		t.Fatal("not ok")
+	}
+	want := "https://blocked.example.com/p?host=a.example.com&ip=203.0.113.7&lang=es&scenario=crowdsecurity%2Fssh+bf%26x%3D1&time=2026-12-23T22%3A00%3A00Z"
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if got, _ := RedirectTarget("https://blocked.example.com/", Values{Time: at}); got != "https://blocked.example.com/?time=2026-12-23T22%3A00%3A00Z" {
+		t.Errorf("empty details: %s", got)
+	}
+	if _, ok := RedirectTarget("javascript:alert(1)", Values{}); ok {
+		t.Error("an unsafe URL was accepted")
+	}
+}
+
+func TestSameHost(t *testing.T) {
+	for _, c := range []struct {
+		base, host string
+		want       bool
+	}{
+		{"https://blocked.example.com/", "blocked.example.com", true},
+		{"https://blocked.example.com/", "BLOCKED.example.com:443", true},
+		{"https://blocked.example.com/", "a.example.com", false},
+		{"https://[2001:db8::1]/", "[2001:db8::1]:8443", true},
+	} {
+		if got := SameHost(c.base, c.host); got != c.want {
+			t.Errorf("SameHost(%q, %q) = %v", c.base, c.host, got)
+		}
+	}
+}
